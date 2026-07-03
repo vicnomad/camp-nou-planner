@@ -487,11 +487,11 @@ function DayGrid({day,params,storeHours,storeBilling,employees,allEmployees,inac
         const inactive = inactiveIds.has(emp.id);
         const hasOverride = !!weekOverrides[emp.id];
         const entry:ScheduleEntry|undefined = schedule.schedule?.[emp.id]?.[day];
-        const isOff = inactive || !entry || entry.code==="off";
-        const isVac = !inactive && entry?.code && entry.code!=="normal" && entry.code!=="off";
+        const isOff = inactive || !entry || entry.code==="off" || entry.code==="DLB";
+        const isVac = !inactive && entry?.code && entry.code!=="normal" && entry.code!=="off" && entry.code!=="DLB";
         const isWorking = !isOff && !isVac;
         // Día LIBRE editable: activo, sin turno y SIN ausencia → se le puede añadir turno tocando la rejilla.
-        const isFreeEditable = !inactive && (!entry || entry.code==="off");
+        const isFreeEditable = !inactive && (!entry || entry.code==="off" || entry.code==="DLB");
         const hpd = emp.weekly_hours/dpw;
         // Weekly split: las horas editadas a mano se reparten al final → la parte normal disponible
         // al empezar ESTE día (rem) ya descuenta lo no editado; el exceso del día editado sale compl aquí.
