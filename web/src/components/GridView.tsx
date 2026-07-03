@@ -463,16 +463,17 @@ function DayGrid({day,params,storeHours,storeBilling,employees,allEmployees,inac
     onManualEdit(emp.id,day,hh(openM),dur/2);
   }
 
-  // Show all employees (active + inactive grayed)
+  // Ocultar INACTIVOS del cuadrante (siguen visibles en Equipo para reactivarlos).
+  const visibleEmployees = allEmployees.filter((emp) => !inactiveIds.has(emp.id));
   const showEmployees = compact
-    ? allEmployees.filter((emp) => {
+    ? visibleEmployees.filter((emp) => {
         const inactive = inactiveIds.has(emp.id);
         const e = schedule.schedule?.[emp.id]?.[day];
         const isOff = inactive || !e || e.code === "off";
         const isVac = !inactive && !!e?.code && e.code !== "normal" && e.code !== "off";
         return !isOff && !isVac; // solo quien trabaja ese día
       })
-    : allEmployees;
+    : visibleEmployees;
 
   return (
     <div onPointerMove={onPM} onPointerUp={onPU}>
