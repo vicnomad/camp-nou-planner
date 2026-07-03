@@ -29,7 +29,7 @@ export interface WeekOverride {
   absences?: Absence[];
 }
 
-type StandingEntry = { from: string; weekly_hours?: number; active?: boolean; availability?: "M" | "T" | "F" };
+export type StandingEntry = { from: string; weekly_hours?: number; active?: boolean; availability?: "M" | "T" | "F" };
 
 // Old CSV export removed — now uses exportCegidXlsx from lib/exportCegid
 
@@ -289,6 +289,7 @@ export default function Home() {
               departments={departments} showToast={showToast}
               weekMonday={weekMonday} weekOverrides={weekOverrides}
               onOverridesChange={setWeekOverrides}
+              standingOverrides={standingOverrides} onStandingChange={setStandingOverrides}
             />
           )}
           {view === "params" && currentDept && (

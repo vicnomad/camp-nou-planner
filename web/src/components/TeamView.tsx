@@ -6,7 +6,7 @@ import { doc, setDoc, deleteDoc } from "firebase/firestore";
 import type { Department, Employee, Absence } from "@/lib/types";
 import { DAYS_KEYS, DAY_SHORT, DEFAULT_ABSENCE_TYPES } from "@/lib/types";
 import { weekIsoId, fiscalWeekNumber } from "@/lib/week";
-import type { WeekOverride } from "@/app/page";
+import type { WeekOverride, StandingEntry } from "@/app/page";
 
 interface Props {
   department: Department;
@@ -16,6 +16,8 @@ interface Props {
   weekMonday: string;
   weekOverrides: Record<string, WeekOverride>;
   onOverridesChange: (o: Record<string, WeekOverride>) => void;
+  standingOverrides: Record<string, StandingEntry[]>;
+  onStandingChange: (o: Record<string, StandingEntry[]>) => void;
 }
 
 const HOURS_OPTIONS = [8, 12, 16, 20, 25, 30, 35, 40];
@@ -48,6 +50,7 @@ interface ModalState {
 export default function TeamView({
   department, employees, departments, showToast,
   weekMonday, weekOverrides, onOverridesChange,
+  standingOverrides, onStandingChange,
 }: Props) {
   const weekDocId = `${department.id}_${weekIsoId(weekMonday)}`;
   const weekNum = fiscalWeekNumber(weekMonday);
@@ -58,6 +61,28 @@ export default function TeamView({
     else delete next[empId];
     onOverridesChange(next);
     await setDoc(doc(db, "weekOverrides", weekDocId), next);
+  }
+
+  async function saveStanding(next: Record<string, StandingEntry[]>) {
+    onStandingChange(next);
+    await setDoc(doc(db, "standingOverrides", department.id), next);
+  }
+  async function savePermanent(empId: string, ov: WeekOverride) {
+    const clean: StandingEntry = { from: weekMonday };
+    if (ov.weekly_hours !== undefined) clean.weekly_hours = ov.weekly_hours;
+    if (ov.active !== undefined) clean.active = ov.active;
+    if (ov.availability !== undefined) clean.availability = ov.availability;
+    const arr = (standingOverrides[empId] ?? []).filter(e => e.from !== weekMonday);
+    arr.push(clean);
+    await saveStanding({ ...standingOverrides, [empId]: arr });
+    // Las ausencias (y fixed) siguen siendo puntuales; los sticky ya van en standing.
+    const { weekly_hours: _w, active: _a, availability: _av, ...rest } = ov;
+    await saveOverride(empId, Object.keys(rest).length ? rest : null);
+  }
+  async function revertPermanent(empId: string) {
+    const arr = (standingOverrides[empId] ?? []).filter(e => e.from !== weekMonday);
+    arr.push({ from: weekMonday }); // "vuelta al base" desde esta semana (no toca semanas previas)
+    await saveStanding({ ...standingOverrides, [empId]: arr });
   }
   const [search, setSearch] = useState("");
   const [modal, setModal] = useState<ModalState>({
@@ -265,6 +290,8 @@ export default function TeamView({
           weekNum={weekNum}
           weekOverride={modal.employee?.id ? weekOverrides[modal.employee.id] : undefined}
           onSaveOverride={(ov) => { if (modal.employee?.id) saveOverride(modal.employee.id, ov); }}
+          onSavePermanent={(ov) => { if (modal.employee?.id) savePermanent(modal.employee.id, ov); }}
+          onRevertPermanent={() => { if (modal.employee?.id) revertPermanent(modal.employee.id); }}
         />
       )}
     </>
@@ -275,14 +302,17 @@ export default function TeamView({
 
 function EmployeeModal({
   employee, isNew, departments, deptParams, onChange, onSave, onDelete, onClose,
-  weekNum, weekOverride, onSaveOverride,
+  weekNum, weekOverride, onSaveOverride, onSavePermanent, onRevertPermanent,
 }: {
   employee: Partial<Employee>; isNew: boolean; departments: Department[];
   deptParams: Department["params"]; onChange: (e: Partial<Employee>) => void;
   onSave: () => void; onDelete: () => void; onClose: () => void;
   weekNum: number; weekOverride?: WeekOverride; onSaveOverride: (ov: WeekOverride | null) => void;
+  onSavePermanent: (ov: WeekOverride) => void;
+  onRevertPermanent: () => void;
 }) {
   const [ov, setOv] = useState<WeekOverride>(weekOverride ?? {});
+  const [persist, setPersist] = useState(false);
   const [absenceType, setAbsenceType] = useState("VCN");
   const hasFixed = !!employee.fixed;
 
@@ -543,14 +573,24 @@ function EmployeeModal({
                 <div className={`tg ${ov.active !== false ? "on" : ""}`} onClick={() => setOv({ ...ov, active: ov.active === false ? undefined : false })} />
               </div>
             </div>
+            <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, marginBottom: 8, cursor: "pointer" }}>
+              <input type="checkbox" checked={persist} onChange={e => setPersist(e.target.checked)} />
+              Mantener en las semanas siguientes
+            </label>
             <div style={{ display: "flex", gap: 8 }}>
-              <button className="btn btn-ghost" style={{ fontSize: 11 }} onClick={() => { onSaveOverride(Object.keys(ov).length > 0 ? ov : null); }}>
-                Guardar override S{weekNum}
+              <button className="btn btn-ghost" style={{ fontSize: 11 }} onClick={() => {
+                if (persist) onSavePermanent(ov);
+                else onSaveOverride(Object.keys(ov).length > 0 ? ov : null);
+              }}>
+                {persist ? `Guardar permanente (desde S${weekNum})` : `Guardar override S${weekNum}`}
               </button>
-              {Object.keys(ov).length > 0 && (
+              {persist ? (
+                <button style={{ border: "none", background: "none", cursor: "pointer", fontSize: 11, color: "var(--ink-3)" }}
+                  onClick={() => onRevertPermanent()}>↺ Quitar permanente (desde S{weekNum})</button>
+              ) : (Object.keys(ov).length > 0 && (
                 <button style={{ border: "none", background: "none", cursor: "pointer", fontSize: 11, color: "var(--ink-3)" }}
                   onClick={() => { setOv({}); onSaveOverride(null); }}>↺ Volver al base</button>
-              )}
+              ))}
             </div>
           </div>
         )}
