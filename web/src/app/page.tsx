@@ -290,6 +290,7 @@ export default function Home() {
               weekMonday={weekMonday} weekOverrides={weekOverrides}
               onOverridesChange={setWeekOverrides}
               standingOverrides={standingOverrides} onStandingChange={setStandingOverrides}
+              effectiveOverrides={effectiveOverrides}
             />
           )}
           {view === "params" && currentDept && (

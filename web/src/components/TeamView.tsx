@@ -15,6 +15,7 @@ interface Props {
   showToast: (msg: string) => void;
   weekMonday: string;
   weekOverrides: Record<string, WeekOverride>;
+  effectiveOverrides: Record<string, WeekOverride>;
   onOverridesChange: (o: Record<string, WeekOverride>) => void;
   standingOverrides: Record<string, StandingEntry[]>;
   onStandingChange: (o: Record<string, StandingEntry[]>) => void;
@@ -49,7 +50,7 @@ interface ModalState {
 
 export default function TeamView({
   department, employees, departments, showToast,
-  weekMonday, weekOverrides, onOverridesChange,
+  weekMonday, weekOverrides, effectiveOverrides, onOverridesChange,
   standingOverrides, onStandingChange,
 }: Props) {
   const weekDocId = `${department.id}_${weekIsoId(weekMonday)}`;
@@ -204,11 +205,12 @@ export default function TeamView({
             </thead>
             <tbody>
               {filtered.map((emp) => {
-                const hpd = emp.weekly_hours / (department.params?.days_per_week ?? 5);
+                const eff = effectiveOverrides[emp.id];
+                const hpd = (eff?.weekly_hours ?? emp.weekly_hours) / (department.params?.days_per_week ?? 5);
                 const vac = vacDaysCount(weekOverrides[emp.id]?.absences ?? []);
                 const ov = weekOverrides[emp.id];
                 const hasOv = !!ov;
-                const isInactive = ov?.active === false;
+                const isInactive = eff?.active === false;
                 return (
                   <tr key={emp.id} style={isInactive ? { opacity: 0.4 } : {}}>
                     <td>
@@ -228,7 +230,7 @@ export default function TeamView({
                     </td>
                     <td>{department.name}</td>
                     <td className="basecell">
-                      <b>{emp.weekly_hours} h</b>
+                      <b>{eff?.weekly_hours ?? emp.weekly_hours} h</b>
                       <small>{hpd}h/día</small>
                     </td>
                     <td>
