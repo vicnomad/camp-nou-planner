@@ -139,7 +139,7 @@ export function printA3(
         const code = sched.schedule?.[emp.id]?.[d]?.code;
         if (code === "normal") dayc += `<td class="wc work mono">${sp.days[d].hours}</td>`;
         else if (code && code !== "off") dayc += `<td class="wc abs">${code.toUpperCase().slice(0,3)}</td>`;
-        else dayc += `<td class="wc off">–</td>`;
+        else dayc += `<td class="wc abs">DLB</td>`;
       }
       body += `<tr>
         <td class="wname">${esc(emp.name)}</td>

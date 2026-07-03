@@ -330,7 +330,7 @@ export default function GridView({ department, employees, allEmployees, weekOver
                         let st: React.CSSProperties = { ...dcell, fontFamily: mono };
                         if (code === "normal") { content = String(split.days[d].hours); st = { ...st, background: "#e7f5ef", color: "#0f6e56" }; }
                         else if (code && code !== "off") { content = code.toUpperCase().slice(0, 3); st = { ...st, background: "#f0f0f0", color: "var(--ink-2)" }; }
-                        else { content = "–"; st = { ...st, color: "var(--ink-3)" }; }
+                        else { content = "DLB"; st = { ...st, background: "#f0f0f0", color: "var(--ink-2)" }; }
                         return <td key={d} style={st}>{content}</td>;
                       })}
                       <td style={{ ...dcell, fontFamily: mono, fontWeight: 700, ...(split.compl > 0 ? { color: "#b87800" } : {}) }}
