@@ -85,6 +85,13 @@ export default function TeamView({
     arr.push({ from: weekMonday }); // "vuelta al base" desde esta semana (no toca semanas previas)
     await saveStanding({ ...standingOverrides, [empId]: arr });
   }
+  function resolveStandingHere(empId: string): { fields: WeekOverride; fromWeek: number } | null {
+    let best: StandingEntry | null = null;
+    for (const e of (standingOverrides[empId] ?? [])) if (e.from <= weekMonday && (!best || e.from > best.from)) best = e;
+    if (!best) return null;
+    const { from, ...fields } = best;
+    return Object.keys(fields).length ? { fields: fields as WeekOverride, fromWeek: fiscalWeekNumber(from) } : null;
+  }
   const [search, setSearch] = useState("");
   const [modal, setModal] = useState<ModalState>({
     open: false,
@@ -294,6 +301,7 @@ export default function TeamView({
           onSaveOverride={(ov) => { if (modal.employee?.id) saveOverride(modal.employee.id, ov); }}
           onSavePermanent={(ov) => { if (modal.employee?.id) savePermanent(modal.employee.id, ov); }}
           onRevertPermanent={() => { if (modal.employee?.id) revertPermanent(modal.employee.id); }}
+          standingHere={modal.employee?.id ? resolveStandingHere(modal.employee.id) : null}
         />
       )}
     </>
@@ -304,7 +312,7 @@ export default function TeamView({
 
 function EmployeeModal({
   employee, isNew, departments, deptParams, onChange, onSave, onDelete, onClose,
-  weekNum, weekOverride, onSaveOverride, onSavePermanent, onRevertPermanent,
+  weekNum, weekOverride, onSaveOverride, onSavePermanent, onRevertPermanent, standingHere,
 }: {
   employee: Partial<Employee>; isNew: boolean; departments: Department[];
   deptParams: Department["params"]; onChange: (e: Partial<Employee>) => void;
@@ -312,6 +320,7 @@ function EmployeeModal({
   weekNum: number; weekOverride?: WeekOverride; onSaveOverride: (ov: WeekOverride | null) => void;
   onSavePermanent: (ov: WeekOverride) => void;
   onRevertPermanent: () => void;
+  standingHere?: { fields: WeekOverride; fromWeek: number } | null;
 }) {
   const [ov, setOv] = useState<WeekOverride>(weekOverride ?? {});
   const [persist, setPersist] = useState(false);
@@ -560,7 +569,7 @@ function EmployeeModal({
                 <label>Solo esta semana (S{weekNum})</label>
                 <input className="form-input" type="number" placeholder={String(employee.weekly_hours ?? 25)}
                   value={ov.weekly_hours ?? ""} onChange={e => setOv({ ...ov, weekly_hours: e.target.value ? +e.target.value : undefined })} />
-                <span style={{ fontSize: 10, color: "var(--ink-3)", marginTop: 2, display: "block" }}>Cambio puntual; no afecta a otras semanas</span>
+                <span style={{ fontSize: 10, color: "var(--ink-3)", marginTop: 2, display: "block" }}>{persist ? "Se mantiene desde esta semana en adelante" : "Cambio puntual; no afecta a otras semanas"}</span>
               </div>
               <div className="form-field" style={{ flex: 1, minWidth: 120, marginBottom: 8 }}>
                 <label>Disponibilidad</label>
@@ -579,6 +588,15 @@ function EmployeeModal({
               <input type="checkbox" checked={persist} onChange={e => setPersist(e.target.checked)} />
               Mantener en las semanas siguientes
             </label>
+            {standingHere && (
+              <div style={{ fontSize: 11, color: "#8a6d00", background: "#fdf6e3", border: "1px solid #f0e0b0", borderRadius: 6, padding: "4px 8px", marginBottom: 8 }}>
+                Permanente activo: {[
+                  standingHere.fields.weekly_hours !== undefined ? `${standingHere.fields.weekly_hours}h` : null,
+                  standingHere.fields.active === false ? "inactivo" : null,
+                  standingHere.fields.availability ? standingHere.fields.availability : null,
+                ].filter(Boolean).join(" · ")} · desde S{standingHere.fromWeek}
+              </div>
+            )}
             <div style={{ display: "flex", gap: 8 }}>
               <button className="btn btn-ghost" style={{ fontSize: 11 }} onClick={() => {
                 if (persist) onSavePermanent(ov);
@@ -586,13 +604,14 @@ function EmployeeModal({
               }}>
                 {persist ? `Guardar permanente (desde S${weekNum})` : `Guardar override S${weekNum}`}
               </button>
-              {persist ? (
-                <button style={{ border: "none", background: "none", cursor: "pointer", fontSize: 11, color: "var(--ink-3)" }}
-                  onClick={() => onRevertPermanent()}>↺ Quitar permanente (desde S{weekNum})</button>
-              ) : (Object.keys(ov).length > 0 && (
+              {Object.keys(ov).length > 0 && (
                 <button style={{ border: "none", background: "none", cursor: "pointer", fontSize: 11, color: "var(--ink-3)" }}
                   onClick={() => { setOv({}); onSaveOverride(null); }}>↺ Volver al base</button>
-              ))}
+              )}
+              {standingHere && (
+                <button style={{ border: "none", background: "none", cursor: "pointer", fontSize: 11, color: "var(--ink-3)" }}
+                  onClick={() => onRevertPermanent()}>↺ Quitar permanente (desde S{weekNum})</button>
+              )}
             </div>
           </div>
         )}
