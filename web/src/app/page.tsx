@@ -29,6 +29,8 @@ export interface WeekOverride {
   absences?: Absence[];
 }
 
+type StandingEntry = { from: string; weekly_hours?: number; active?: boolean; availability?: "M" | "T" | "F" };
+
 // Old CSV export removed — now uses exportCegidXlsx from lib/exportCegid
 
 export default function Home() {
@@ -41,6 +43,7 @@ export default function Home() {
   const [collapsed, setCollapsed] = useState(false);
   const [weekMonday, setWeekMonday] = useState(() => fmtDate(getMonday(new Date())));
   const [weekOverrides, setWeekOverrides] = useState<Record<string, WeekOverride>>({});
+  const [standingOverrides, setStandingOverrides] = useState<Record<string, StandingEntry[]>>({});
   const [scheduleEdits, setScheduleEdits] = useState<ScheduleEdits>({});
   const [storeBilling, setStoreBilling] = useState<Record<string, number>>({});
   const generateRef = useRef<(() => void) | null>(null);
@@ -135,11 +138,34 @@ export default function Home() {
     });
   }, [weekDocId, authUser]);
 
+  // Overrides PERMANENTES (standing) por departamento.
+  useEffect(() => {
+    setStandingOverrides({});
+    if (!authUser || !currentDeptId) return;
+    getDoc(doc(db, "standingOverrides", currentDeptId)).then((snap) => {
+      if (snap.exists()) setStandingOverrides(snap.data() as Record<string, StandingEntry[]>);
+    });
+  }, [currentDeptId, authUser]);
+
   // Compute effective employees (base + week overrides).
   // Las ausencias son SIEMPRE por semana: se toman del override (o [] si no hay);
   // las ausencias globales del empleado se ignoran.
+  // Override PERMANENTE (standing) resuelto para esta semana, por DEBAJO del override puntual.
+  // Vacío → effectiveOverrides === weekOverrides (comportamiento idéntico al actual).
+  const effectiveOverrides: Record<string, WeekOverride> = { ...weekOverrides };
+  for (const empId in standingOverrides) {
+    let best: StandingEntry | null = null;
+    for (const e of (standingOverrides[empId] ?? [])) {
+      if (e.from <= weekMonday && (!best || e.from > best.from)) best = e;
+    }
+    if (!best) continue;
+    const { from: _f, ...fields } = best;
+    if (Object.keys(fields).length === 0) continue; // entrada "vuelta al base"
+    effectiveOverrides[empId] = { ...fields, ...(weekOverrides[empId] ?? {}) };
+  }
+
   const effectiveEmployees = employees.map((emp) => {
-    const ov = weekOverrides[emp.id];
+    const ov = effectiveOverrides[emp.id];
     return {
       ...emp,
       ...(ov?.weekly_hours !== undefined ? { weekly_hours: ov.weekly_hours } : {}),
@@ -149,7 +175,7 @@ export default function Home() {
     };
   });
   const activeEmployees = effectiveEmployees.filter((emp) => {
-    const ov = weekOverrides[emp.id];
+    const ov = effectiveOverrides[emp.id];
     return ov?.active !== false;
   });
 
@@ -250,7 +276,7 @@ export default function Home() {
           {view === "grid" && currentDept && (
             <GridView
               department={currentDept} employees={activeEmployees}
-              allEmployees={effectiveEmployees} weekOverrides={weekOverrides}
+              allEmployees={effectiveEmployees} weekOverrides={effectiveOverrides}
               schedule={schedule} onSchedule={setSchedule}
               scheduleEdits={scheduleEdits} onScheduleEditsChange={setScheduleEdits}
               showToast={showToast} generateRef={generateRef}
