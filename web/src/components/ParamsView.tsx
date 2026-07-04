@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import type { Department, DepartmentParams, BillingProfile, DemandMode, CoverageBand } from "@/lib/types";
 import { DAYS_KEYS, DAY_LABELS } from "@/lib/types";
+import { HOURS_OPTIONS, contractDist } from "@/lib/contract";
 
 interface Props {
   department: Department;
@@ -220,11 +221,7 @@ export default function ParamsView({ department, onUpdateParams }: Props) {
               </svg>{" "}
               Base horaria → jornada
             </h4>
-            <p className="desc">
-              Regla fija: las horas por día se derivan del contrato semanal (
-              {params.days_per_week ?? 5} días,{" "}
-              {7 - (params.days_per_week ?? 5)} libres).
-            </p>
+            <p className="desc">Las horas por día se derivan del contrato semanal.</p>
             <table className="hours-tbl">
               <thead>
                 <tr>
@@ -235,16 +232,14 @@ export default function ParamsView({ department, onUpdateParams }: Props) {
                 </tr>
               </thead>
               <tbody>
-                {[40, 35, 25, 20].map((h) => {
-                  const dpw = params.days_per_week ?? 5;
+                {HOURS_OPTIONS.map((h) => {
+                  const { days, hpd } = contractDist(h, params);
                   return (
                     <tr key={h}>
-                      <td className="mono" style={{ fontWeight: 600 }}>
-                        {h} h
-                      </td>
-                      <td className="mono">{dpw}</td>
-                      <td className="mono">{h / dpw} h</td>
-                      <td className="mono">{7 - dpw}</td>
+                      <td className="mono" style={{ fontWeight: 600 }}>{h} h</td>
+                      <td className="mono">{days}</td>
+                      <td className="mono">{hpd} h</td>
+                      <td className="mono">{7 - days}</td>
                     </tr>
                   );
                 })}

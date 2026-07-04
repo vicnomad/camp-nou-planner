@@ -7,6 +7,7 @@ import type { Department, Employee, Absence } from "@/lib/types";
 import { DAYS_KEYS, DAY_SHORT, DEFAULT_ABSENCE_TYPES } from "@/lib/types";
 import { weekIsoId, fiscalWeekNumber } from "@/lib/week";
 import type { WeekOverride, StandingEntry } from "@/app/page";
+import { HOURS_OPTIONS } from "@/lib/contract";
 
 interface Props {
   department: Department;
@@ -21,7 +22,6 @@ interface Props {
   onStandingChange: (o: Record<string, StandingEntry[]>) => void;
 }
 
-const HOURS_OPTIONS = [8, 12, 16, 20, 25, 30, 35, 40];
 const AVAIL_OPTIONS: { value: Employee["availability"]; label: string }[] = [
   { value: "M", label: "Mañana" },
   { value: "T", label: "Tarde" },
