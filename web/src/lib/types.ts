@@ -27,6 +27,7 @@ export interface CoverageBand {
 export interface DepartmentParams {
   grid_default_start?: string;
   days_per_week: number;
+  parttime_bases?: Record<number, [number, number]>;
   preopen: { minutes: number; min: number; max: number };
   postclose: { minutes: number; min: number; max: number };
   store_hours: Record<string, StoreHours>;

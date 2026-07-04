@@ -76,6 +76,11 @@ def solve(data):
     P   = data["params"]
     EMP = data["employees"]
     dpw = P.get("days_per_week", 5)
+    # parttime_bases configurable por departamento, fusionado sobre el default.
+    # (las claves llegan como str desde JSON → normalizar a int)
+    PB = dict(PARTTIME_BASES)
+    for _k, _v in (P.get("parttime_bases") or {}).items():
+        PB[int(_k)] = (int(_v[0]), _v[1])
 
     pre_min  = P.get("preopen",  {}).get("minutes", 30)
     post_min = P.get("postclose",{}).get("minutes", 30)
@@ -166,8 +171,8 @@ def solve(data):
     EI = []
     for e in EMP:
         wh_ = e["weekly_hours"]
-        if wh_ in PARTTIME_BASES:
-            base_days, hpd = PARTTIME_BASES[wh_]
+        if wh_ in PB:
+            base_days, hpd = PB[wh_]
         else:
             base_days, hpd = dpw, wh_ / dpw
         L     = round(hpd * 2)

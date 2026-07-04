@@ -8,7 +8,7 @@ export function contractDist(
   weeklyHours: number,
   params?: { days_per_week?: number; parttime_bases?: Record<number, [number, number]> },
 ): { days: number; hpd: number } {
-  const table = params?.parttime_bases ?? DEFAULT_PARTTIME_BASES;
+  const table = { ...DEFAULT_PARTTIME_BASES, ...(params?.parttime_bases ?? {}) };
   const pb = table[weeklyHours];
   if (pb) return { days: pb[0], hpd: pb[1] };
   const dpw = params?.days_per_week ?? 5;
