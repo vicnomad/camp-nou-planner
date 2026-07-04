@@ -1,23 +1,28 @@
 "use client";
 
 import { useState, useEffect, useCallback, useRef, useMemo } from "react";
-import type { Department, DepartmentParams, BillingProfile, DemandMode, CoverageBand } from "@/lib/types";
+import type { Department, DepartmentParams, BillingProfile, DemandMode, CoverageBand, EventCatalogItem } from "@/lib/types";
 import { DAYS_KEYS, DAY_LABELS } from "@/lib/types";
 import { HOURS_OPTIONS, contractDist, validDays } from "@/lib/contract";
 
 interface Props {
   department: Department;
   onUpdateParams: (params: DepartmentParams) => void;
+  eventCatalog: EventCatalogItem[];
+  onSaveEventCatalog: (l: EventCatalogItem[]) => void;
 }
 
-export default function ParamsView({ department, onUpdateParams }: Props) {
+export default function ParamsView({ department, onUpdateParams, eventCatalog, onSaveEventCatalog }: Props) {
   const [params, setParams] = useState<DepartmentParams>(department.params);
   const [profile, setProfile] = useState<"normal" | "match">("normal");
+  const [cat, setCat] = useState<EventCatalogItem[]>(eventCatalog);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     setParams(department.params);
   }, [department]);
+
+  useEffect(() => { setCat(eventCatalog); }, [eventCatalog]);
 
   const autosave = useCallback(
     (p: DepartmentParams) => {
@@ -392,6 +397,33 @@ export default function ParamsView({ department, onUpdateParams }: Props) {
               update(p => ({ ...p, coverage_bands: bands }));
             }}>+ Añadir tramo</button>
           </>)}
+        </div>
+      </div>
+
+      <div className="card">
+        <div className="cardpad psec">
+          <h4>Eventos de tienda (partidos)</h4>
+          <p className="desc">Catálogo compartido por toda la tienda: letra, descripción y hora de cierre. La curva de cada evento se define por departamento (siguiente paso).</p>
+          {cat.map((ev, i) => (
+            <div key={ev.id} style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 8 }}>
+              <input className="form-input" style={{ width: 48 }} placeholder="A" value={ev.code}
+                onChange={(e) => setCat(cat.map((x, j) => j === i ? { ...x, code: e.target.value } : x))}
+                onBlur={() => onSaveEventCatalog(cat)} />
+              <input className="form-input" style={{ flex: 1 }} placeholder="Partido 14h" value={ev.label}
+                onChange={(e) => setCat(cat.map((x, j) => j === i ? { ...x, label: e.target.value } : x))}
+                onBlur={() => onSaveEventCatalog(cat)} />
+              <input className="form-input timeinput" style={{ width: 90 }} placeholder="cierre" value={ev.close}
+                onChange={(e) => setCat(cat.map((x, j) => j === i ? { ...x, close: e.target.value } : x))}
+                onBlur={() => onSaveEventCatalog(cat)} />
+              <button className="btn-danger" style={{ padding: "4px 8px" }}
+                onClick={() => { const n = cat.filter((_, j) => j !== i); setCat(n); onSaveEventCatalog(n); }}>✕</button>
+            </div>
+          ))}
+          <button className="btn btn-ghost" onClick={() => {
+            const id = (typeof crypto !== "undefined" && crypto.randomUUID) ? crypto.randomUUID() : String(Date.now());
+            const n = [...cat, { id, code: "", label: "", close: "" }];
+            setCat(n); onSaveEventCatalog(n);
+          }}>+ Añadir evento</button>
         </div>
       </div>
     </div>

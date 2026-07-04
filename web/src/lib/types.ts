@@ -70,6 +70,13 @@ export interface Absence {
   days: string[];
 }
 
+export interface EventCatalogItem {
+  id: string;
+  code: string;
+  label: string;
+  close: string;
+}
+
 export interface Employee {
   id: string;
   name: string;

@@ -6,7 +6,7 @@ import { onAuthStateChanged, signInWithEmailAndPassword, type User } from "fireb
 import {
   collection, onSnapshot, query, where, doc, updateDoc, getDoc, setDoc, deleteDoc,
 } from "firebase/firestore";
-import type { Department, Employee, SolveResult, Absence } from "@/lib/types";
+import type { Department, Employee, SolveResult, Absence, EventCatalogItem } from "@/lib/types";
 import { DAYS_KEYS } from "@/lib/types";
 import { getMonday, fmtDate, weekIsoId, fiscalWeekNumber, weekLabel, shiftWeek } from "@/lib/week";
 import { exportCegidXlsx } from "@/lib/exportCegid";
@@ -46,6 +46,7 @@ export default function Home() {
   const [standingOverrides, setStandingOverrides] = useState<Record<string, StandingEntry[]>>({});
   const [scheduleEdits, setScheduleEdits] = useState<ScheduleEdits>({});
   const [storeBilling, setStoreBilling] = useState<Record<string, number>>({});
+  const [eventCatalog, setEventCatalog] = useState<EventCatalogItem[]>([]);
   const generateRef = useRef<(() => void) | null>(null);
   const wantedDeptRef = useRef<string | null>(null);
 
@@ -147,6 +148,14 @@ export default function Home() {
     });
   }, [currentDeptId, authUser]);
 
+  // Catálogo de eventos de tienda (store-level, doc único, persistente — NO por semana).
+  useEffect(() => {
+    if (!authUser) return;
+    getDoc(doc(db, "settings", "eventCatalog")).then((s) => {
+      if (s.exists()) setEventCatalog(s.data().events ?? []);
+    });
+  }, [authUser]);
+
   // Compute effective employees (base + week overrides).
   // Las ausencias son SIEMPRE por semana: se toman del override (o [] si no hay);
   // las ausencias globales del empleado se ignoran.
@@ -195,6 +204,12 @@ export default function Home() {
     if (!authUser) return;
     await setDoc(doc(db, "storeBilling", weekIsoId(weekMonday)), { daily });
   }, [weekMonday, authUser]);
+
+  // Guarda el catálogo de eventos de tienda (store-level, doc único).
+  async function saveEventCatalog(list: EventCatalogItem[]) {
+    setEventCatalog(list);
+    await setDoc(doc(db, "settings", "eventCatalog"), { events: list });
+  }
 
   const totalHours = activeEmployees.reduce((s, e) => s + e.weekly_hours, 0);
   const dpw = currentDept?.params?.days_per_week ?? 5;
@@ -294,7 +309,7 @@ export default function Home() {
             />
           )}
           {view === "params" && currentDept && (
-            <ParamsView department={currentDept} onUpdateParams={updateParams} />
+            <ParamsView department={currentDept} onUpdateParams={updateParams} eventCatalog={eventCatalog} onSaveEventCatalog={saveEventCatalog} />
           )}
           {view === "billing" && (
             <BillingView departments={departments} weekMonday={weekMonday} showToast={showToast}
