@@ -10,6 +10,7 @@ import { weekComplSplit } from "@/lib/weekCompl";
 import { mergeSchedule, editedDays, editedDaysOf, hasEdits, applyAbsences, absenceDays, type ScheduleEdits } from "@/lib/schedule";
 import { printA3 } from "@/lib/printA3";
 import type { WeekOverride } from "@/app/page";
+import { contractDist } from "@/lib/contract";
 
 const SOLVER_URL = process.env.NEXT_PUBLIC_SOLVER_URL || "https://camp-nou-engine.vercel.app";
 
@@ -264,11 +265,10 @@ export default function GridView({ department, employees, allEmployees, weekOver
 
       {/* Weekly complementary summary — cómputo SEMANAL vs contrato */}
       {displaySchedule && (() => {
-        const dpw2 = params.days_per_week ?? 5;
         let totalCompl = 0;
         const avisos: string[] = [];
         for (const emp of employees) {
-          const s = weekComplSplit(displaySchedule.schedule?.[emp.id], emp.weekly_hours, emp.weekly_hours / dpw2, editedDaysOf(scheduleEdits, emp.id));
+          const s = weekComplSplit(displaySchedule.schedule?.[emp.id], emp.weekly_hours, contractDist(emp.weekly_hours, params).hpd, editedDaysOf(scheduleEdits, emp.id));
           totalCompl += s.compl;
           if (!s.worked) continue;
           if (s.compl > 0) avisos.push(`${emp.name}: ${s.compl}h complementarias`);
@@ -284,11 +284,10 @@ export default function GridView({ department, employees, allEmployees, weekOver
 
       {/* Cuadrícula-resumen semanal: matriz persona × L-D (solo con cuadrante generado) */}
       {!selectedEmp && displaySchedule && (() => {
-        const dpwR = params.days_per_week ?? 5;
         const mono = "'Spline Sans Mono'";
         const rows = employees.map(emp => ({
           emp,
-          split: weekComplSplit(displaySchedule.schedule?.[emp.id], emp.weekly_hours, emp.weekly_hours / dpwR),
+          split: weekComplSplit(displaySchedule.schedule?.[emp.id], emp.weekly_hours, contractDist(emp.weekly_hours, params).hpd),
         }));
         const dayTotals = DAYS_KEYS.map(d => rows.reduce((s, r) =>
           displaySchedule.schedule?.[r.emp.id]?.[d]?.code === "normal" ? s + r.split.days[d].hours : s, 0));
@@ -453,12 +452,10 @@ function DayGrid({day,params,storeHours,storeBilling,employees,allEmployees,inac
   function onPM(e:React.PointerEvent){if(!dragRef.current)return;const dr=dragRef.current;const dx=Math.round((e.clientX-dr.startX)/24);if(dr.mode==="move")setDragPreview({empId:dr.empId,startSlot:Math.max(0,Math.min(slotCount-dr.origSlots,dr.origStart+dx)),slots:dr.origSlots});else if(dr.mode==="end")setDragPreview({empId:dr.empId,startSlot:dr.origStart,slots:Math.max(1,dr.origSlots+dx)});else setDragPreview({empId:dr.empId,startSlot:Math.max(0,dr.origStart+dx),slots:Math.max(1,dr.origSlots-dx)});}
   function onPU(){if(!dragRef.current||!dragPreview){dragRef.current=null;setDragPreview(null);return;}onManualEdit(dragRef.current.empId,day,hh(t0+dragPreview.startSlot*30),dragPreview.slots/2);dragRef.current=null;setDragPreview(null);}
 
-  const dpw=params.days_per_week??5;
-
   // Añadir turno en un día libre: empieza en la APERTURA; horas = jornada estándar (múltiplos de 0,5h),
   // recortado si no cabe antes del final del grid. La fila se vuelve "working" sola y ya se arrastra.
   function addShiftFromOpen(emp:Employee){
-    const want=Math.max(1,Math.round((emp.weekly_hours/dpw)*2)); // slots de 30 min
+    const want=Math.max(1,Math.round((contractDist(emp.weekly_hours, params).hpd)*2)); // slots de 30 min
     const dur=Math.min(want,Math.max(1,Math.round((endM-openM)/30)));
     onManualEdit(emp.id,day,hh(openM),dur/2);
   }
@@ -493,7 +490,7 @@ function DayGrid({day,params,storeHours,storeBilling,employees,allEmployees,inac
         const isWorking = !isOff && !isVac;
         // Día LIBRE editable: activo, sin turno y SIN ausencia → se le puede añadir turno tocando la rejilla.
         const isFreeEditable = !inactive && (!entry || entry.code==="off" || entry.code==="DLB");
-        const hpd = emp.weekly_hours/dpw;
+        const hpd = contractDist(emp.weekly_hours, params).hpd;
         // Weekly split: las horas editadas a mano se reparten al final → la parte normal disponible
         // al empezar ESTE día (rem) ya descuenta lo no editado; el exceso del día editado sale compl aquí.
         const rem = weekComplSplit(schedule.schedule?.[emp.id], emp.weekly_hours, hpd, editedDaysOf(scheduleEdits, emp.id)).days[day].rem;
@@ -586,8 +583,7 @@ function fichaLine(entry: ScheduleEntry|undefined, normH: number, complH: number
 function buildFichaText(empId: string, employees: Employee[], sched: SolveResult, dept: Department, weekMon: string, params: Department["params"], scheduleEdits: ScheduleEdits): string {
   const emp = employees.find(e=>e.id===empId);
   if (!emp) return "";
-  const dpw = params.days_per_week ?? 5;
-  const hpd = emp.weekly_hours / dpw;
+  const hpd = contractDist(emp.weekly_hours, params).hpd;
   const split = weekComplSplit(sched?.schedule?.[empId], emp.weekly_hours, hpd, editedDaysOf(scheduleEdits, empId));
   const lines = [`Horario · ${emp.name} · ${dept.name}`, weekLabel(weekMon), ""];
   DAYS_KEYS.forEach((d, i) => {
@@ -603,8 +599,7 @@ function FichaView({empId,employees,schedule,department,weekMonday:wm,params,sch
   const emp = employees.find(e=>e.id===empId);
   if (!emp) return null;
   if (!schedule) return <div className="card cardpad" style={{color:"var(--ink-3)",textAlign:"center",padding:30}}>Genera el cuadrante primero</div>;
-  const dpw = params.days_per_week ?? 5;
-  const hpd = emp.weekly_hours / dpw;
+  const hpd = contractDist(emp.weekly_hours, params).hpd;
   const split = weekComplSplit(schedule.schedule?.[empId], emp.weekly_hours, hpd, editedDaysOf(scheduleEdits, empId));
   return (
     <div className="card" style={{maxWidth:500}}>

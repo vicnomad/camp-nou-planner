@@ -7,7 +7,7 @@ import type { Department, Employee, Absence } from "@/lib/types";
 import { DAYS_KEYS, DAY_SHORT, DEFAULT_ABSENCE_TYPES } from "@/lib/types";
 import { weekIsoId, fiscalWeekNumber } from "@/lib/week";
 import type { WeekOverride, StandingEntry } from "@/app/page";
-import { HOURS_OPTIONS } from "@/lib/contract";
+import { HOURS_OPTIONS, contractDist } from "@/lib/contract";
 
 interface Props {
   department: Department;
@@ -213,7 +213,7 @@ export default function TeamView({
             <tbody>
               {filtered.map((emp) => {
                 const eff = effectiveOverrides[emp.id];
-                const hpd = (eff?.weekly_hours ?? emp.weekly_hours) / (department.params?.days_per_week ?? 5);
+                const hpd = contractDist(eff?.weekly_hours ?? emp.weekly_hours, department.params).hpd;
                 const vac = vacDaysCount(weekOverrides[emp.id]?.absences ?? []);
                 const ov = weekOverrides[emp.id];
                 const hasOv = !!ov;
@@ -473,7 +473,7 @@ function EmployeeModal({
               >
                 {HOURS_OPTIONS.map((h) => (
                   <option key={h} value={h}>
-                    {h} h ({h / (deptParams?.days_per_week ?? 5)}h/día)
+                    {h} h ({contractDist(h, deptParams).hpd}h/día)
                   </option>
                 ))}
               </select>

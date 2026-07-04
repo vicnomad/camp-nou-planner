@@ -7,6 +7,7 @@ import { DAYS_KEYS } from "./types";
 import { fiscalWeekNumber } from "./week";
 import { weekComplSplit } from "./weekCompl";
 import { editedDaysOf, type ScheduleEdits } from "./schedule";
+import { contractDist } from "@/lib/contract";
 
 // Code → color mapping for DIA column
 const CODE_COLORS: Record<string, string> = {
@@ -65,7 +66,7 @@ export async function exportCegidXlsx(
   sorted.forEach((emp, ri) => {
     const row = ws.getRow(ri + 3);
     row.height = 13;
-    const hpd = emp.weekly_hours / dpw;
+    const hpd = contractDist(emp.weekly_hours, { days_per_week: dpw }).hpd;
     // Weekly split: normales = min(Σ_semana, contrato); el exceso recae en los días editados a mano.
     const split = weekComplSplit(schedule.schedule?.[emp.id], emp.weekly_hours, hpd, editedDaysOf(edits, emp.id));
 

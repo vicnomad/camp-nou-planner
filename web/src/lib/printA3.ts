@@ -7,6 +7,7 @@ import type { Department, Employee, SolveResult, StoreHours, DayKey } from "./ty
 import { DAYS_KEYS, DAY_SHORT } from "./types";
 import { weekComplSplit } from "./weekCompl";
 import { editedDaysOf, type ScheduleEdits } from "./schedule";
+import { contractDist } from "@/lib/contract";
 
 const DAY_ES: Record<string, string> = {
   MON:"LUNES",TUE:"MARTES",WED:"MIÉRCOLES",THU:"JUEVES",FRI:"VIERNES",SAT:"SÁBADO",SUN:"DOMINGO"
@@ -24,11 +25,9 @@ export function printA3(
   const AMBER = "#d4940a";
   const preM = p.preopen?.minutes ?? 30;
   const postM = p.postclose?.minutes ?? 30;
-  const dpw = p.days_per_week ?? 5;
-
   // Weekly split per empleado (base completa; weekComplSplit ya reduce por ausencias del cuadrante).
   const splitByEmp = new Map(employees.map(e =>
-    [e.id, weekComplSplit(sched.schedule?.[e.id], e.weekly_hours, e.weekly_hours / dpw, editedDaysOf(edits, e.id))] as const));
+    [e.id, weekComplSplit(sched.schedule?.[e.id], e.weekly_hours, contractDist(e.weekly_hours, p).hpd, editedDaysOf(edits, e.id))] as const));
 
   // ── Un bloque (media celda) por día ──
   function dayCell(d: DayKey): string {
