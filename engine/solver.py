@@ -27,6 +27,7 @@ WO_DEM_SQ  = 1    # over demand (quadratic, just distributes excess evenly)
 WU_BAND    = 5    # under montaje/cierre min
 WO_BAND_SQ = 1    # over montaje/cierre max (quadratic)
 W_STAB     = 2    # shift-time stability
+W_BAND_CAP = 300  # sobre el MAX de franja (montaje/cierre/extra): fuerte, empuja el sobrante a comercial, < W_CONTRACT
 
 # Bases parciales con días/horas realistas (no repartidas entre dpw días).
 PARTTIME_BASES = {8: (2, 4), 12: (2, 6), 16: (4, 4)}  # weekly_hours: (días, horas_por_día)
@@ -360,27 +361,31 @@ def solve(data):
             obj.append(W_CONTRACT * short)
 
     # (2) Coverage: under = shapes placement, over = distributes (convex, very low)
-    def soft_cov(cv, lo, wu_under, wo_sq, tag):
-        """Under-coverage: linear penalty. Over-coverage: quadratic, very low."""
+    def soft_cov(cv, lo, wu_under, wo_sq, tag, hi=None, w_cap=0):
+        """Under: penalización lineal. Over sobre el MIN: cuadrática baja (distribuye).
+           Si hi/w_cap (franjas): cap FUERTE lineal por pasar del MAX."""
         u_max = max(lo, n, 1)
         u = mdl.new_int_var(0, u_max, f"u_{tag}")
         mdl.add(cv + u >= lo)
         obj.append(wu_under * u)
-        # Convex over: o = max(0, cov - lo), penalty = wo * o²
-        # This distributes surplus evenly without preventing anyone from working
         o = mdl.new_int_var(0, max(n, 1), f"o_{tag}")
         mdl.add(cv - o <= lo)
         if wo_sq > 0:
             o_sq = mdl.new_int_var(0, n * n, f"osq_{tag}")
             mdl.add_multiplication_equality(o_sq, [o, o])
             obj.append(wo_sq * o_sq)
+        # Cap FUERTE sobre el MAX (solo franjas): sobrante → comercial, sin romper contrato.
+        if hi is not None and w_cap > 0:
+            oc = mdl.new_int_var(0, max(n, 1), f"oc_{tag}")
+            mdl.add(cv - oc <= hi)
+            obj.append(w_cap * oc)
 
     for d in open_days:
         dc = DC[d]
         # Pre-open (montaje)
         for s in range(0, dc["o"]):
             if s in COV[d]:
-                soft_cov(COV[d][s], pre_lo, WU_BAND, WO_BAND_SQ, f"pre{d}{s}")
+                soft_cov(COV[d][s], pre_lo, WU_BAND, WO_BAND_SQ, f"pre{d}{s}", hi=pre_hi, w_cap=W_BAND_CAP)
         # Open hours (demand)
         for s in range(dc["o"], dc["c"]):
             if s not in COV[d]: continue
@@ -395,13 +400,13 @@ def solve(data):
         # Post-close (cierre)
         for s in range(dc["c"], dc["po"]):
             if s in COV[d]:
-                soft_cov(COV[d][s], post_lo, WU_BAND, WO_BAND_SQ, f"pst{d}{s}")
+                soft_cov(COV[d][s], post_lo, WU_BAND, WO_BAND_SQ, f"pst{d}{s}", hi=post_hi, w_cap=W_BAND_CAP)
         # Extra (inventory)
         if dc["extra"]:
             ex = dc["extra"]
             for s in range(ex["fs"], ex["ts"]):
                 if s in COV[d]:
-                    soft_cov(COV[d][s], ex["lo"], WU_BAND, WO_BAND_SQ, f"ex{d}{s}")
+                    soft_cov(COV[d][s], ex["lo"], WU_BAND, WO_BAND_SQ, f"ex{d}{s}", hi=ex["hi"], w_cap=W_BAND_CAP)
 
     # (3) Day balance: prefer high-demand days (shapes where offs go)
     daily_demand = {}
