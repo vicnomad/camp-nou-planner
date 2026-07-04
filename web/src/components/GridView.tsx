@@ -59,6 +59,7 @@ export default function GridView({ department, employees, allEmployees, weekOver
       const stId = storeEvents[d];
       const catEv = stId ? eventCatalog.find((e) => e.id === stId) : null;
       if (catEv) {
+        delete m[d].extra;
         m[d].special = catEv.id;
         if (catEv.close) m[d].close = catEv.close;
       } else {
