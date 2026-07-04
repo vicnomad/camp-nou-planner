@@ -3,7 +3,7 @@
 import { useState, useCallback, useMemo, useEffect, useRef, type MutableRefObject } from "react";
 import { db } from "@/lib/firebase";
 import { doc, setDoc, getDoc, deleteDoc } from "firebase/firestore";
-import type { Department, Employee, SolveResult, ScheduleEntry, CoverageSlot, DayKey, StoreHours } from "@/lib/types";
+import type { Department, Employee, SolveResult, ScheduleEntry, CoverageSlot, DayKey, StoreHours, EventCatalogItem } from "@/lib/types";
 import { DAYS_KEYS, DAY_LABELS, DAY_SHORT } from "@/lib/types";
 import { weekLabel, weekIsoId } from "@/lib/week";
 import { weekComplSplit } from "@/lib/weekCompl";
@@ -24,13 +24,16 @@ interface Props {
   showToast: (msg: string) => void; generateRef: MutableRefObject<(() => void) | null>;
   weekMonday: string;
   storeBilling: Record<string, number>;
+  storeEvents: Record<string, string>;
+  onSaveStoreEvents: (se: Record<string, string>) => void;
+  eventCatalog: EventCatalogItem[];
 }
 
 function hh(m: number) { const x=((m%1440)+1440)%1440; return String(Math.floor(x/60)).padStart(2,"0")+":"+String(x%60).padStart(2,"0"); }
 function tm(t: string) { const [h,m]=t.split(":").map(Number); return h*60+m; }
 function initials(name: string) { return name.split(",")[0].slice(0,2).toUpperCase(); }
 
-export default function GridView({ department, employees, allEmployees, weekOverrides, schedule, onSchedule, scheduleEdits, onScheduleEditsChange, showToast, generateRef, weekMonday, storeBilling }: Props) {
+export default function GridView({ department, employees, allEmployees, weekOverrides, schedule, onSchedule, scheduleEdits, onScheduleEditsChange, showToast, generateRef, weekMonday, storeBilling, storeEvents, onSaveStoreEvents, eventCatalog }: Props) {
   const [mode, setMode] = useState<"dia"|"semana">("dia");
   const [dayIdx, setDayIdx] = useState(0);
   const [loading, setLoading] = useState(false);
@@ -53,13 +56,20 @@ export default function GridView({ department, employees, allEmployees, weekOver
     const m: Record<string,StoreHours> = {};
     for (const d of DAYS_KEYS) {
       m[d] = { ...params.store_hours[d] };
-      const ev = events[d];
-      if (ev?.type==="match") { m[d].special="match"; if(ev.close) m[d].close=ev.close; }
-      else if (ev?.type==="inventory") { m[d].special="inventory"; if(ev.extra) m[d].extra=ev.extra; }
-      else { delete m[d].special; delete m[d].extra; }
+      const stId = storeEvents[d];
+      const catEv = stId ? eventCatalog.find((e) => e.id === stId) : null;
+      if (catEv) {
+        m[d].special = catEv.id;
+        if (catEv.close) m[d].close = catEv.close;
+      } else {
+        const ev = events[d];
+        if (ev?.type === "match") { m[d].special = "match"; if (ev.close) m[d].close = ev.close; }
+        else if (ev?.type === "inventory") { m[d].special = "inventory"; if (ev.extra) m[d].extra = ev.extra; }
+        else { delete m[d].special; delete m[d].extra; }
+      }
     }
     return m;
-  }, [params.store_hours, events]);
+  }, [params.store_hours, events, storeEvents, eventCatalog]);
 
   // Horario EFECTIVO = generado fusionado con ediciones manuales persistidas.
   // Cobertura recalculada solo en los días editados (el resto la conserva del solver).
@@ -229,10 +239,22 @@ export default function GridView({ department, employees, allEmployees, weekOver
               <div key={d} className={`day ${i===dayIdx?"active":""}`} onClick={()=>setDayIdx(i)}>
                 {DAY_SHORT[d]}
                 {events[d]?.type==="match"&&<span className="matchbadge">Partido</span>}
+                {storeEvents[d] && <span className="matchbadge">{eventCatalog.find((e) => e.id === storeEvents[d])?.code ?? "P"}</span>}
                 {events[d]?.type==="inventory"&&<span className="matchbadge" style={{background:"#e7e0fb",color:"#5b32b0"}}>Invent.</span>}
                 <button onClick={e=>{e.stopPropagation();setEventModal({day:d,event:events[d]??{type:"match"}});}} style={{background:"none",border:"none",cursor:"pointer",fontSize:10,color:"var(--ink-3)",marginLeft:2,padding:0}}>⚙</button>
               </div>
             ))}
+          </div>
+          <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+            <span style={{ fontSize: 12, color: "var(--ink-3)" }}>Partido:</span>
+            <select className="sel" value={storeEvents[DAYS_KEYS[dayIdx]] ?? ""} onChange={(e) => {
+              const se = { ...storeEvents };
+              if (e.target.value) se[DAYS_KEYS[dayIdx]] = e.target.value; else delete se[DAYS_KEYS[dayIdx]];
+              onSaveStoreEvents(se);
+            }}>
+              <option value="">— Ninguno</option>
+              {eventCatalog.map((ev) => <option key={ev.id} value={ev.id}>{ev.code} · {ev.label}</option>)}
+            </select>
           </div>
           <div style={{marginLeft:"auto",display:"flex",flexWrap:"wrap",gap:8,alignItems:"center",opacity:.7,fontSize:10}}>
             <span><span className="lgsw" style={{background:color,display:"inline-block",width:12,height:9,borderRadius:3,verticalAlign:"middle",marginRight:3}}/> Norm.</span>

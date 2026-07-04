@@ -47,6 +47,7 @@ export default function Home() {
   const [scheduleEdits, setScheduleEdits] = useState<ScheduleEdits>({});
   const [storeBilling, setStoreBilling] = useState<Record<string, number>>({});
   const [eventCatalog, setEventCatalog] = useState<EventCatalogItem[]>([]);
+  const [storeEvents, setStoreEvents] = useState<Record<string, string>>({});
   const generateRef = useRef<(() => void) | null>(null);
   const wantedDeptRef = useRef<string | null>(null);
 
@@ -137,6 +138,8 @@ export default function Home() {
     getDoc(doc(db, "storeBilling", weekIsoId(weekMonday))).then((snap) => {
       if (snap.exists()) setStoreBilling((snap.data().daily as Record<string, number>) ?? {});
     });
+    // Partido del día store-level POR SEMANA (colección storeEvents, id = weekIsoId).
+    getDoc(doc(db, "storeEvents", weekIsoId(weekMonday))).then((s) => setStoreEvents(s.exists() ? (s.data().events ?? {}) : {}));
   }, [weekDocId, authUser]);
 
   // Overrides PERMANENTES (standing) por departamento.
@@ -209,6 +212,12 @@ export default function Home() {
   async function saveEventCatalog(list: EventCatalogItem[]) {
     setEventCatalog(list);
     await setDoc(doc(db, "settings", "eventCatalog"), { events: list });
+  }
+
+  // Guarda el partido del día store-level de la semana en curso (colección storeEvents, id = weekIsoId).
+  async function saveStoreEvents(se: Record<string, string>) {
+    setStoreEvents(se);
+    await setDoc(doc(db, "storeEvents", weekIsoId(weekMonday)), { events: se });
   }
 
   const totalHours = activeEmployees.reduce((s, e) => s + e.weekly_hours, 0);
@@ -296,6 +305,7 @@ export default function Home() {
               scheduleEdits={scheduleEdits} onScheduleEditsChange={setScheduleEdits}
               showToast={showToast} generateRef={generateRef}
               weekMonday={weekMonday} storeBilling={storeBilling}
+              storeEvents={storeEvents} onSaveStoreEvents={saveStoreEvents} eventCatalog={eventCatalog}
             />
           )}
           {view === "team" && currentDept && (
