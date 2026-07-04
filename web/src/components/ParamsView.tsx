@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import type { Department, DepartmentParams, BillingProfile, DemandMode, CoverageBand } from "@/lib/types";
 import { DAYS_KEYS, DAY_LABELS } from "@/lib/types";
-import { HOURS_OPTIONS, contractDist } from "@/lib/contract";
+import { HOURS_OPTIONS, contractDist, validDays } from "@/lib/contract";
 
 interface Props {
   department: Department;
@@ -237,7 +237,25 @@ export default function ParamsView({ department, onUpdateParams }: Props) {
                   return (
                     <tr key={h}>
                       <td className="mono" style={{ fontWeight: 600 }}>{h} h</td>
-                      <td className="mono">{days}</td>
+                      <td className="mono">
+                        {h <= 20 ? (
+                          <select
+                            className="sel"
+                            style={{ width: 64, padding: "2px 4px" }}
+                            value={days}
+                            onChange={(e) => {
+                              const nd = +e.target.value;
+                              update((p) => ({ ...p, parttime_bases: { ...(p.parttime_bases ?? {}), [h]: [nd, h / nd] } }));
+                            }}
+                          >
+                            {validDays(h).map((d) => (
+                              <option key={d} value={d}>{d}</option>
+                            ))}
+                          </select>
+                        ) : (
+                          days
+                        )}
+                      </td>
                       <td className="mono">{hpd} h</td>
                       <td className="mono">{7 - days}</td>
                     </tr>

@@ -14,3 +14,14 @@ export function contractDist(
   const dpw = params?.days_per_week ?? 5;
   return { days: dpw, hpd: weeklyHours / dpw };
 }
+
+export function validDays(weeklyHours: number): number[] {
+  const out: number[] = [];
+  for (let d = 1; d <= 6; d++) {
+    if (weeklyHours % d === 0) {
+      const hpd = weeklyHours / d;
+      if (hpd >= 2 && hpd <= 9) out.push(d);
+    }
+  }
+  return out;
+}
