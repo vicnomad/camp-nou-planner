@@ -116,8 +116,8 @@ export default function GridView({ department, employees, allEmployees, weekOver
           const sh2 = mergedStoreHours[d];
           if (!sh2) continue;
           const dayBill = storeBilling[d] ?? 0;
-          const profName = sh2.special === "match" ? "match" : "normal";
-          const prof = params.billing?.profiles?.[profName] ?? {};
+          const profName = sh2.special && sh2.special !== "inventory" ? sh2.special : "normal";
+          const prof = params.billing?.profiles?.[profName] ?? params.billing?.profiles?.normal ?? {};
           const bands: { from: string; to: string; min: number; max: number }[] = [];
           for (const [hrS, pct] of Object.entries(prof).sort(([a],[b]) => +a - +b)) {
             const hr = +hrS;
