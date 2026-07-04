@@ -84,9 +84,20 @@ export default function ParamsView({ department, onUpdateParams, eventCatalog, o
   const demandMode = params.demand_mode ?? "billing";
 
   const currentProfile: BillingProfile = params.billing?.profiles?.[profile] ?? {};
-  const profileHours = Object.keys(currentProfile)
-    .map(Number)
-    .sort((a, b) => a - b);
+  const profileHours = useMemo(() => {
+    let minH = 24, maxH = 0;
+    for (const d of DAYS_KEYS) {
+      const sh = params.store_hours?.[d];
+      if (sh?.open) { const o = parseInt(sh.open.split(":")[0], 10); if (o < minH) minH = o; }
+      if (sh?.close) { const c = parseInt(sh.close.split(":")[0], 10); if (c > maxH) maxH = c; }
+    }
+    const catEv = cat.find((e) => e.id === profile);
+    if (catEv?.close) { const c = parseInt(catEv.close.split(":")[0], 10); if (c > maxH) maxH = c; }
+    if (minH >= maxH) { minH = 8; maxH = 22; } // fallback si no hay horario de tienda
+    const out: number[] = [];
+    for (let h = minH; h < maxH; h++) out.push(h);
+    return out;
+  }, [params.store_hours, profile, cat]);
   const pctSum = Object.values(currentProfile).reduce(
     (s: number, v: number) => s + v,
     0
