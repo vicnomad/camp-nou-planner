@@ -241,7 +241,7 @@ export default function GridView({ department, employees, allEmployees, weekOver
                 {events[d]?.type==="match"&&<span className="matchbadge">Partido</span>}
                 {storeEvents[d] && <span className="matchbadge">{eventCatalog.find((e) => e.id === storeEvents[d])?.code ?? "P"}</span>}
                 {events[d]?.type==="inventory"&&<span className="matchbadge" style={{background:"#e7e0fb",color:"#5b32b0"}}>Invent.</span>}
-                <button onClick={e=>{e.stopPropagation();setEventModal({day:d,event:events[d]??{type:"match"}});}} style={{background:"none",border:"none",cursor:"pointer",fontSize:10,color:"var(--ink-3)",marginLeft:2,padding:0}}>⚙</button>
+                <button onClick={e=>{e.stopPropagation();setEventModal({day:d,event:events[d]??{type:"inventory"}});}} style={{background:"none",border:"none",cursor:"pointer",fontSize:10,color:"var(--ink-3)",marginLeft:2,padding:0}}>⚙</button>
               </div>
             ))}
           </div>
@@ -398,10 +398,8 @@ function EventModal({event,day,onSave,onRemove,onClose,hasEvent}:{event:WeekEven
     <div className="modal-head"><h3>Evento — {DAY_LABELS[day]}</h3><button className="editbtn" onClick={onClose} style={{background:"transparent"}}>✕</button></div>
     <div className="modal-body">
       <div className="form-field"><label>Tipo</label><div style={{display:"flex",gap:8}}>
-        <button className={`prof ${ev.type==="match"?"active":""}`} onClick={()=>setEv({...ev,type:"match"})}>Partido ⚽</button>
         <button className={`prof ${ev.type==="inventory"?"active":""}`} onClick={()=>setEv({...ev,type:"inventory"})}>Inventario 📦</button>
       </div></div>
-      {ev.type==="match"&&<div className="form-field"><label>Cierre ampliado</label><input className="timeinput" value={ev.close??"23:00"} onChange={e=>setEv({...ev,close:e.target.value})}/></div>}
       {ev.type==="inventory"&&<><div style={{display:"flex",gap:10}}><div className="form-field" style={{flex:1}}><label>Desde</label><input className="timeinput" value={ev.extra?.from??"21:00"} onChange={e=>setEv({...ev,extra:{...(ev.extra??{from:"21:00",to:"01:00",min:2,max:3}),from:e.target.value}})}/></div><div className="form-field" style={{flex:1}}><label>Hasta</label><input className="timeinput" value={ev.extra?.to??"01:00"} onChange={e=>setEv({...ev,extra:{...(ev.extra??{from:"21:00",to:"01:00",min:2,max:3}),to:e.target.value}})}/></div></div><div style={{display:"flex",gap:10}}><div className="form-field" style={{flex:1}}><label>Mín</label><input className="num" type="number" value={ev.extra?.min??2} onChange={e=>setEv({...ev,extra:{...(ev.extra??{from:"21:00",to:"01:00",min:2,max:3}),min:+e.target.value}})}/></div><div className="form-field" style={{flex:1}}><label>Máx</label><input className="num" type="number" value={ev.extra?.max??3} onChange={e=>setEv({...ev,extra:{...(ev.extra??{from:"21:00",to:"01:00",min:2,max:3}),max:+e.target.value}})}/></div></div></>}
     </div>
     <div className="modal-foot">{hasEvent&&<button className="btn-danger" onClick={onRemove}>Quitar evento</button>}<div className="spacer"/><button className="btn btn-ghost" onClick={onClose}>Cancelar</button><button className="btn btn-go" onClick={()=>onSave(ev)}>Guardar</button></div>
