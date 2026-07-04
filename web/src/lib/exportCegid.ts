@@ -118,8 +118,14 @@ export async function exportCegidXlsx(
         if (complH > 0.01) {
           cComp.font = { ...arialSmall, bold: true, color: { argb: "FFA50044" } };
         }
+      } else if (entry.code.toUpperCase() === "BJA") {
+        // VisualTime no acepta el código BJA: se exporta como turno normal (entrada 09:00, horas de contrato).
+        // La baja justificada se marca a mano en VisualTime.
+        cDia.value = `${hpd}h`;
+        cEnt.value = "09:00"; cEnt2.value = "09:00";
+        cOrd.value = fmtHM(hpd); cComp.value = "";
       } else {
-        // Absence (VCN, BJA, etc.)
+        // Absence (VCN, etc.)
         const code = entry.code.toUpperCase();
         cDia.value = code;
         cEnt.value = "0:00"; cEnt2.value = "";
