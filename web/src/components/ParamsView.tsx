@@ -14,7 +14,7 @@ interface Props {
 
 export default function ParamsView({ department, onUpdateParams, eventCatalog, onSaveEventCatalog }: Props) {
   const [params, setParams] = useState<DepartmentParams>(department.params);
-  const [profile, setProfile] = useState<"normal" | "match">("normal");
+  const [profile, setProfile] = useState<string>("normal");
   const [cat, setCat] = useState<EventCatalogItem[]>(eventCatalog);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -325,10 +325,14 @@ export default function ParamsView({ department, onUpdateParams, eventCatalog, o
           {/* ── Curva horaria — visible for billing & cajas ── */}
           {(demandMode === "billing" || demandMode === "cajas") && (
             <div className="field">
-              <label>Curva horaria <span className="hint">(% de venta por franja — nivel tienda)</span></label>
+              <label>Curva horaria <span className="hint">(% por hora de cada evento — por departamento)</span></label>
               <div className="profiles">
                 <button className={`prof ${profile==="normal"?"active":""}`} onClick={()=>setProfile("normal")}>Normal</button>
-                <button className={`prof ${profile==="match"?"active":""}`} onClick={()=>setProfile("match")}>Partido ⚽</button>
+                {cat.map((ev) => (
+                  <button key={ev.id} className={`prof ${profile===ev.id?"active":""}`} title={ev.label} onClick={()=>setProfile(ev.id)}>
+                    {ev.code || "?"}
+                  </button>
+                ))}
                 <span className="pctsum" style={{color:Math.abs(pctSum-100)<=2?"var(--ok)":"var(--bad)"}}>Σ {pctSum}%</span>
               </div>
               <div className="pctgrid">{profileHours.map(hr=>(<div key={hr} className="pctchip"><span>{hr}h</span><input type="number" value={currentProfile[String(hr)]??0} onChange={e=>setProfilePct(String(hr),+e.target.value||0)}/><i>%</i></div>))}</div>
