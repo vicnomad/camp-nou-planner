@@ -106,7 +106,7 @@ export async function exportCegidXlsx(
         const { hours, norm: normH, compl: complH } = split.days[d];
         const hasCompl = complH > 0.01;
 
-        cDia.value = hasCompl ? "IP2" : `${hours}h`;
+        cDia.value = hasCompl ? "IP2" : (emp.weekly_hours === 40 ? "8HI" : `${hours}h`);
         cEnt.value = entry.start;
         cEnt2.value = entry.start;
         cOrd.value = fmtHM(normH);
