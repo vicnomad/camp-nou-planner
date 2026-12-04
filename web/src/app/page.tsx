@@ -228,7 +228,6 @@ export default function Home() {
   }
 
   const totalHours = activeEmployees.reduce((s, e) => s + e.weekly_hours, 0);
-  const dpw = currentDept?.params?.days_per_week ?? 5;
 
   // Puerta: tras TODOS los hooks. Cargando / acceso / app.
   if (!authReady) {
@@ -270,7 +269,7 @@ export default function Home() {
           </div>
           <div className="spacer" />
           {view === "grid" && effectiveSchedule && currentDept && (
-            <button className="btn btn-ghost" onClick={() => exportCegidXlsx(currentDept.name, activeEmployees, effectiveSchedule, weekMonday, dpw, scheduleEdits)}>
+            <button className="btn btn-ghost" onClick={() => exportCegidXlsx(currentDept.name, activeEmployees, effectiveSchedule, weekMonday, currentDept.params, scheduleEdits)}>
               <svg className="ico" viewBox="0 0 24 24"><path d="M12 3v12m0 0 4-4m-4 4-4-4M5 21h14" /></svg> Exportar Cegid
             </button>
           )}

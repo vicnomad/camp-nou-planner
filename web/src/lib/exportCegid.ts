@@ -2,7 +2,7 @@
  * Export schedule to Cegid .xlsx format.
  * One sheet "Cuadrante", no header row, all values as TEXT.
  */
-import type { Employee, SolveResult, DayKey } from "./types";
+import type { Employee, SolveResult, DayKey, DepartmentParams } from "./types";
 import { DAYS_KEYS } from "./types";
 import { fiscalWeekNumber } from "./week";
 import { weekComplSplit } from "./weekCompl";
@@ -27,7 +27,7 @@ export async function exportCegidXlsx(
   employees: Employee[],
   schedule: SolveResult,
   weekMonday: string,
-  dpw: number,
+  params: DepartmentParams,
   edits: ScheduleEdits,
 ) {
   const ExcelJS = (await import("exceljs")).default;
@@ -66,7 +66,7 @@ export async function exportCegidXlsx(
   sorted.forEach((emp, ri) => {
     const row = ws.getRow(ri + 3);
     row.height = 13;
-    const hpd = contractDist(emp.weekly_hours, { days_per_week: dpw }).hpd;
+    const hpd = contractDist(emp.weekly_hours, params).hpd;
     // Weekly split: normales = min(Σ_semana, contrato); el exceso recae en los días editados a mano.
     const split = weekComplSplit(schedule.schedule?.[emp.id], emp.weekly_hours, hpd, editedDaysOf(edits, emp.id));
 
@@ -106,7 +106,7 @@ export async function exportCegidXlsx(
         const { hours, norm: normH, compl: complH } = split.days[d];
         const hasCompl = complH > 0.01;
 
-        cDia.value = hasCompl ? "IP2" : (emp.weekly_hours === 40 ? "8HI" : `${hours}h`);
+        cDia.value = hasCompl ? "IP2" : (Math.abs(normH - 8) < 0.01 ? "8HI" : `${hours}h`);
         cEnt.value = entry.start;
         cEnt2.value = entry.start;
         cOrd.value = fmtHM(normH);
