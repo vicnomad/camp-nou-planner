@@ -34,7 +34,7 @@ PARTTIME_BASES = {8: (2, 4), 12: (2, 6), 16: (4, 4)}  # weekly_hours: (días, ho
 
 # Ausencias REALES que restan días de contrato (vacaciones, festivo recuperado, convenio, baja).
 # El DLB (día libre) NO resta: bloquea su día pero el contrato se reparte en los demás.
-ABSENCE_REDUCES = {"VCN", "VAA", "FRC", "DEC", "BJA", "vacation"}
+ABSENCE_REDUCES = {"VCN", "VAA", "FRC", "DEC", "BJA", "FES", "vacation"}
 
 
 def _tm(t):
