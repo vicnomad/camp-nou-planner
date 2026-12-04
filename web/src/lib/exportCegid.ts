@@ -22,6 +22,46 @@ function fmtHM(hours: number): string {
   return `${h}:${String(m).padStart(2, "0")}`;
 }
 
+// Base horaria diaria por contrato semanal (Visual Time / Cegid)
+const VT_DAILY_BASE: Record<number, number> = {8:4,12:4,16:4,20:5,25:5,30:6,35:7,40:8};
+function vtDailyBase(weekly: number): number {
+  return VT_DAILY_BASE[weekly] ?? Math.max(1, Math.round(weekly / 5));
+}
+
+// Reparte el normal semanal (ya ajustado por FES = split.norm) entre los días
+// trabajados con bases REDONDAS. compl[d] = horas del día - normal[d].
+// Solo formato de export; NO replica ni sustituye la lógica del planner.
+function vtWholeHourSplit(
+  counted: Record<string, number>,  // horas contadas por día trabajado
+  totalNormal: number,              // = split.norm
+  weekly: number
+): { normal: Record<string, number>; compl: Record<string, number> } {
+  const days = Object.keys(counted);
+  const base = vtDailyBase(weekly);
+  const normal: Record<string, number> = {};
+  for (const d of days) normal[d] = Math.min(Math.floor(counted[d]), base);
+  let sum = 0; for (const d of days) sum += normal[d];
+  const target = Math.round(totalNormal);
+  if (sum < target) {                 // repartir normal restante en horas enteras (días largos primero)
+    let left = target - sum, guard = 1000;
+    while (left >= 1 && guard-- > 0) {
+      let best: string | null = null, room = 0;
+      for (const d of days) { const r = Math.floor(counted[d]) - normal[d]; if (r >= 1 && r > room) { room = r; best = d; } }
+      if (!best) break; normal[best] += 1; left -= 1;
+    }
+  } else if (sum > target) {           // más días que los que cubre el contrato -> quitar enteras, reparto uniforme
+    let rem = sum - target, guard = 1000;
+    while (rem >= 1 && guard-- > 0) {
+      let best: string | null = null, mx = -1;
+      for (const d of days) { if (normal[d] > mx && normal[d] >= 1) { mx = normal[d]; best = d; } }
+      if (!best) break; normal[best] -= 1; rem -= 1;
+    }
+  }
+  const compl: Record<string, number> = {};
+  for (const d of days) compl[d] = +(counted[d] - normal[d]).toFixed(2);
+  return { normal, compl };
+}
+
 export async function exportCegidXlsx(
   deptName: string,
   employees: Employee[],
@@ -70,6 +110,15 @@ export async function exportCegidXlsx(
     // Weekly split: normales = min(Σ_semana, contrato); el exceso recae en los días editados a mano.
     const split = weekComplSplit(schedule.schedule?.[emp.id], emp.weekly_hours, hpd, editedDaysOf(edits, emp.id));
 
+    // Reparto en horas ENTERAS para VT (solo formato): días trabajados = los que se pintan como turno normal.
+    // counted = horas contables (físicas − descanso) = norm + compl del planner.
+    const counted: Record<string, number> = {};
+    for (const d of DAYS_KEYS) {
+      const e = schedule.schedule?.[emp.id]?.[d];
+      if (e && e.code === "normal" && e.start) counted[d] = split.days[d].norm + split.days[d].compl;
+    }
+    const vt = vtWholeHourSplit(counted, split.norm, emp.weekly_hours);
+
     // A = name
     const cA = row.getCell(1);
     cA.value = emp.name;
@@ -103,7 +152,9 @@ export async function exportCegidXlsx(
         cDia.fill = { type: "pattern", pattern: "solid", fgColor: { argb: CODE_COLORS.DLB } };
       } else if (entry.code === "normal" && entry.start) {
         // Working — weekly split for this day
-        const { hours, norm: normH, compl: complH } = split.days[d];
+        const { hours } = split.days[d];
+        const normH = vt.normal[d];
+        const complH = vt.compl[d];
         const hasCompl = complH > 0.01;
 
         cDia.value = hasCompl ? "IP2" : (Math.abs(normH - 8) < 0.01 ? "8HI" : `${hours}h`);
