@@ -34,6 +34,23 @@ interface Props {
 function hh(m: number) { const x=((m%1440)+1440)%1440; return String(Math.floor(x/60)).padStart(2,"0")+":"+String(x%60).padStart(2,"0"); }
 function tm(t: string) { const [h,m]=t.split(":").map(Number); return h*60+m; }
 function initials(name: string) { return name.split(",")[0].slice(0,2).toUpperCase(); }
+function stadiumColor(hex: string): string {
+  // Color de estadio = complementario del color del departamento (siempre distinto), vívido.
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex || "");
+  if (!m) return "#2563eb";
+  const n = parseInt(m[1], 16);
+  let r = ((n>>16)&255)/255, g = ((n>>8)&255)/255, b = (n&255)/255;
+  const max = Math.max(r,g,b), min = Math.min(r,g,b), d = max-min, L = (max+min)/2;
+  let h = 0;
+  if (d !== 0) { if (max===r) h=((g-b)/d)%6; else if (max===g) h=(b-r)/d+2; else h=(r-g)/d+4; h*=60; if (h<0) h+=360; }
+  h = (h+180)%360; // complementario
+  const s = 0.7, c = (1-Math.abs(2*0.5-1))*s, x = c*(1-Math.abs(((h/60)%2)-1)), mm = 0.5 - c/2;
+  let rr=0,gg=0,bb=0;
+  if (h<60){rr=c;gg=x;} else if (h<120){rr=x;gg=c;} else if (h<180){gg=c;bb=x;}
+  else if (h<240){gg=x;bb=c;} else if (h<300){rr=x;bb=c;} else {rr=c;bb=x;}
+  const to = (v:number)=>Math.round((v+mm)*255).toString(16).padStart(2,"0");
+  return `#${to(rr)}${to(gg)}${to(bb)}`;
+}
 
 export default function GridView({ department, employees, allEmployees, weekOverrides, schedule, onSchedule, scheduleEdits, onScheduleEditsChange, showToast, generateRef, weekMonday, storeBilling, storeEvents, onSaveStoreEvents, eventCatalog, storeClosed, onSaveStoreClosed }: Props) {
   const [mode, setMode] = useState<"dia"|"semana">("dia");
@@ -43,6 +60,7 @@ export default function GridView({ department, employees, allEmployees, weekOver
   const [events, setEvents] = useState<Record<string, WeekEvent>>({});
   const [eventModal, setEventModal] = useState<{day:DayKey;event:WeekEvent}|null>(null);
   const [compact, setCompact] = useState(false);
+  const [stadium, setStadium] = useState<Record<string, Record<string, boolean>>>({});
 
   const params = department.params;
   const color = department.color;
@@ -52,6 +70,9 @@ export default function GridView({ department, employees, allEmployees, weekOver
   // Load week events
   useEffect(() => {
     getDoc(doc(db,"weeks",weekDocId)).then(s => { if(s.exists()) setEvents(s.data().events??{}); else setEvents({}); });
+  }, [weekDocId]);
+  useEffect(() => {
+    getDoc(doc(db,"stadiumShifts",weekDocId)).then(s => setStadium(s.exists() ? (s.data().shifts ?? {}) : {}));
   }, [weekDocId]);
 
   const mergedStoreHours = useMemo(() => {
@@ -80,12 +101,13 @@ export default function GridView({ department, employees, allEmployees, weekOver
     const merged = mergeSchedule(schedule, scheduleEdits);
     const withAbs = applyAbsences(merged, allEmployees);
     if (!withAbs) return null;
-    const days = new Set<DayKey>([...editedDays(scheduleEdits), ...absenceDays(allEmployees)]);
+    const stadiumDays = DAYS_KEYS.filter(d => Object.values(stadium).some(m => m?.[d]));
+    const days = new Set<DayKey>([...editedDays(scheduleEdits), ...absenceDays(allEmployees), ...stadiumDays]);
     if (days.size === 0) return withAbs;
     const coverage = { ...withAbs.coverage };
-    for (const d of days) coverage[d] = recalcCoverage(d, withAbs, employees, params, mergedStoreHours, storeBilling);
+    for (const d of days) coverage[d] = recalcCoverage(d, withAbs, employees, params, mergedStoreHours, storeBilling, stadium);
     return { ...withAbs, coverage };
-  }, [schedule, scheduleEdits, allEmployees, employees, params, mergedStoreHours, storeBilling]);
+  }, [schedule, scheduleEdits, allEmployees, employees, params, mergedStoreHours, storeBilling, stadium]);
 
   async function saveEvents(ne: Record<string,WeekEvent>) { setEvents(ne); await setDoc(doc(db,"weeks",weekDocId),{events:ne},{merge:true}); }
   function addEvent(day:DayKey,ev:WeekEvent) { saveEvents({...events,[day]:ev}); setEventModal(null); showToast(`Evento añadido al ${DAY_LABELS[day]}`); }
@@ -175,6 +197,15 @@ export default function GridView({ department, employees, allEmployees, weekOver
       console.error("[scheduleEdits] no se pudo persistir la edición manual:", err);
       showToast("⚠ No se pudo guardar la edición (revisa la conexión)");
     });
+  }
+
+  function toggleStadium(empId:string, day:DayKey) {
+    const empMap = { ...(stadium[empId] ?? {}) };
+    if (empMap[day]) delete empMap[day]; else empMap[day] = true;
+    const next = { ...stadium, [empId]: empMap };
+    if (Object.keys(empMap).length === 0) delete next[empId];
+    setStadium(next);
+    setDoc(doc(db,"stadiumShifts",weekDocId), { shifts: next }).catch(err => console.error("[stadium]", err));
   }
 
   function handleSetDayOff(empId:string,day:DayKey) {
@@ -285,7 +316,7 @@ export default function GridView({ department, employees, allEmployees, weekOver
             <span className="sub">desde apertura − montaje</span>
           </div>
           {displaySchedule ? (
-            <div className="gwrap"><DayGrid day={DAYS_KEYS[dayIdx]} params={params} storeHours={mergedStoreHours} storeBilling={storeBilling} employees={employees} allEmployees={allEmployees} inactiveIds={inactiveIds} weekOverrides={weekOverrides} schedule={displaySchedule} scheduleEdits={scheduleEdits} color={color} compact={false} onManualEdit={handleManualEdit} onSetOff={handleSetDayOff}/></div>
+            <div className="gwrap"><DayGrid day={DAYS_KEYS[dayIdx]} params={params} storeHours={mergedStoreHours} storeBilling={storeBilling} employees={employees} allEmployees={allEmployees} inactiveIds={inactiveIds} weekOverrides={weekOverrides} schedule={displaySchedule} scheduleEdits={scheduleEdits} color={color} compact={false} onManualEdit={handleManualEdit} onSetOff={handleSetDayOff} stadium={stadium} onToggleStadium={toggleStadium}/></div>
           ) : (
             <div className="cardpad" style={{textAlign:"center",color:"var(--ink-3)",padding:40}}>Pulsa <b>Generar</b> para calcular el cuadrante</div>
           )}
@@ -296,7 +327,7 @@ export default function GridView({ department, employees, allEmployees, weekOver
         {displaySchedule ? DAYS_KEYS.map(d=>(
           <div key={d} className="dayblock">
             <h5>{DAY_LABELS[d]} {events[d]?.type==="match"&&<span className="dbtag match">Partido</span>}{events[d]?.type==="inventory"&&<span className="dbtag inv">Inventario</span>}</h5>
-            <div className="gscroll"><DayGrid day={d} params={params} storeHours={mergedStoreHours} storeBilling={storeBilling} employees={employees} allEmployees={allEmployees} inactiveIds={inactiveIds} weekOverrides={weekOverrides} schedule={displaySchedule} scheduleEdits={scheduleEdits} color={color} compact={compact} onManualEdit={handleManualEdit} onSetOff={handleSetDayOff}/></div>
+            <div className="gscroll"><DayGrid day={d} params={params} storeHours={mergedStoreHours} storeBilling={storeBilling} employees={employees} allEmployees={allEmployees} inactiveIds={inactiveIds} weekOverrides={weekOverrides} schedule={displaySchedule} scheduleEdits={scheduleEdits} color={color} compact={compact} onManualEdit={handleManualEdit} onSetOff={handleSetDayOff} stadium={stadium} onToggleStadium={toggleStadium}/></div>
           </div>
         )) : <div className="card cardpad" style={{textAlign:"center",color:"var(--ink-3)",padding:40}}>Pulsa <b>Generar</b></div>}
       </div>)}
@@ -452,30 +483,33 @@ function computeTargetMap(day:DayKey,params:Department["params"],sh:StoreHours,s
 }
 
 /* Coverage recalc — assigned igual que antes; target via computeTargetMap (único cálculo). */
-function recalcCoverage(day:DayKey,sched:SolveResult,employees:Employee[],params:Department["params"],storeHours:Record<string,StoreHours>,storeDaily:Record<string,number>):CoverageSlot[] {
+function recalcCoverage(day:DayKey,sched:SolveResult,employees:Employee[],params:Department["params"],storeHours:Record<string,StoreHours>,storeDaily:Record<string,number>,stadium:Record<string,Record<string,boolean>>):CoverageSlot[] {
   const sh=storeHours[day]; if(!sh) return [];
   const openM=tm(sh.open); const cr=tm(sh.close); const closeM=cr<=openM?cr+1440:cr;
   const preM=openM-(params.preopen?.minutes??30); const postM=closeM+(params.postclose?.minutes??30);
   let endM=postM; if(sh.extra){const et=tm(sh.extra.to);endM=Math.max(endM,et<=openM?et+1440:et);}
   const t0=preM; const n=Math.ceil((endM-t0)/30); const cov=new Array(n).fill(0);
-  for(const emp of employees){const e=sched.schedule?.[emp.id]?.[day];if(!e||e.code!=="normal"||!e.start)continue;const s=tm(e.start);const sl=(e.hours??0)*2;for(let i=0;i<sl;i++){const idx=Math.round((s+i*30-t0)/30);if(idx>=0&&idx<n)cov[idx]++;}}
+  for(const emp of employees){if(stadium[emp.id]?.[day])continue;const e=sched.schedule?.[emp.id]?.[day];if(!e||e.code!=="normal"||!e.start)continue;const s=tm(e.start);const sl=(e.hours??0)*2;for(let i=0;i<sl;i++){const idx=Math.round((s+i*30-t0)/30);if(idx>=0&&idx<n)cov[idx]++;}}
   const tmap=computeTargetMap(day,params,sh,storeDaily);
   return cov.map((a,k)=>{const m=t0+k*30;const open=m>=openM&&m<closeM;return{time:hh(m),target:open?(tmap[hh(m)]??0):0,assigned:a};});
 }
 
 /* DayGrid — with COMPL column, overrides indicators */
-function DayGrid({day,params,storeHours,storeBilling,employees,allEmployees,inactiveIds,weekOverrides,schedule,scheduleEdits,color,compact,onManualEdit,onSetOff}:{
+function DayGrid({day,params,storeHours,storeBilling,employees,allEmployees,inactiveIds,weekOverrides,schedule,scheduleEdits,color,compact,onManualEdit,onSetOff,stadium,onToggleStadium}:{
   day:DayKey;params:Department["params"];storeHours:Record<string,StoreHours>;storeBilling:Record<string,number>;
   employees:Employee[];allEmployees:Employee[];inactiveIds:Set<string>;weekOverrides:Record<string,WeekOverride>;
   schedule:SolveResult;scheduleEdits:ScheduleEdits;color:string;compact:boolean;
   onManualEdit:(empId:string,day:DayKey,start:string,hours:number)=>void;
   onSetOff:(empId:string,day:DayKey)=>void;
+  stadium:Record<string,Record<string,boolean>>;
+  onToggleStadium:(empId:string,day:DayKey)=>void;
 }) {
   const sh=storeHours[day]; if(!sh) return null;
   const openM=tm(sh.open);const cr=tm(sh.close);const closeM=cr<=openM?cr+1440:cr;
   const preM=openM-(params.preopen?.minutes??30);const postM=closeM+(params.postclose?.minutes??30);
   let endM=postM;if(sh.extra){const et=tm(sh.extra.to);endM=Math.max(endM,et<=openM?et+1440:et);}
   const t0=preM;const slotCount=Math.ceil((endM-t0)/30);
+  const stadColor = stadiumColor(color);
   const isOpen=(m:number)=>m>=openM&&m<closeM;
   const isBand=(m:number)=>m<openM||m>=closeM;
   const covMap:Record<string,CoverageSlot>={};(schedule.coverage?.[day]??[]).forEach(c=>{covMap[c.time]=c;});
@@ -532,6 +566,7 @@ function DayGrid({day,params,storeHours,storeBilling,employees,allEmployees,inac
         const dsplit = weekComplSplit(schedule.schedule?.[emp.id], emp.weekly_hours, hpd, editedDaysOf(scheduleEdits, emp.id)).days[day];
         const rem = dsplit.rem;
         const normRemSlots = Math.round(rem*2);
+        const isStadium = !!stadium[emp.id]?.[day];
 
         let ssSlot=-1, shSlots=0;
         if(isWorking&&entry?.start){ssSlot=Math.round((tm(entry.start)-t0)/30);shSlots=(entry.hours??hpd)*2;}
@@ -566,7 +601,7 @@ function DayGrid({day,params,storeHours,storeBilling,employees,allEmployees,inac
               const m=t0+k*30;const band=isBand(m);const he=(m+30)%60===0;
               if(isVac) return <div key={k} className={`cell w vac ${k===0?"s":""} ${k===slotCount-1?"e":""} ${he?"hourend":""}`} style={{"--dc":color} as React.CSSProperties}><div className="fill"/>{k===Math.floor(slotCount/2)&&<span className="entlabel dark">{(entry?.code??"AUS").toUpperCase().slice(0,3)}</span>}</div>;
               const inS=isWorking&&k>=dS&&k<dS+dSl;
-              if(inS){const iS=k===dS,iE=k===dS+dSl-1;const off=k-dS;const isNorm=off<normRemSlots;const isRest=!isNorm&&off<normRemSlots+restSlots;const dc=isNorm?color:isRest?"#c9c9c9":"#d4940a";return <div key={k} className={`cell w ${iS?"s":""} ${iE?"e":""} ${he?"hourend":""} ${band?"band":""}`} style={{"--dc":dc,cursor:"grab"} as React.CSSProperties} onPointerDown={e=>onPD(e,emp.id,dS,dSl,k)}><div className="fill"/>{iS&&<span className="entlabel">{hh(t0+dS*30)}</span>}{iE&&<button className="shiftdel" title="Poner Libre" onPointerDown={e=>e.stopPropagation()} onClick={e=>{e.stopPropagation();e.preventDefault();onSetOff(emp.id,day);}}><svg viewBox="0 0 24 24" style={{width:11,height:11,stroke:"currentColor",strokeWidth:3,fill:"none",strokeLinecap:"round"}}><path d="M6 12h12"/></svg></button>}</div>;}
+              if(inS){const iS=k===dS,iE=k===dS+dSl-1;const off=k-dS;const isNorm=off<normRemSlots;const isRest=!isNorm&&off<normRemSlots+restSlots;const dc=isStadium?stadColor:isNorm?color:isRest?"#c9c9c9":"#d4940a";return <div key={k} className={`cell w ${iS?"s":""} ${iE?"e":""} ${he?"hourend":""} ${band?"band":""}`} style={{"--dc":dc,cursor:"grab"} as React.CSSProperties} onPointerDown={e=>onPD(e,emp.id,dS,dSl,k)}><div className="fill"/>{iS&&<span className="entlabel">{hh(t0+dS*30)}</span>}{iS&&<button className={`shiftstad${isStadium?" on":""}`} title="Horas en estadio (carpas del campo)" onPointerDown={e=>e.stopPropagation()} onClick={e=>{e.stopPropagation();e.preventDefault();onToggleStadium(emp.id,day);}}><svg viewBox="0 0 24 24" style={{width:11,height:11,stroke:"currentColor",strokeWidth:2,fill:"none"}}><ellipse cx="12" cy="12" rx="9" ry="5.5"/><ellipse cx="12" cy="12" rx="3.5" ry="2"/></svg></button>}{iE&&<button className="shiftdel" title="Poner Libre" onPointerDown={e=>e.stopPropagation()} onClick={e=>{e.stopPropagation();e.preventDefault();onSetOff(emp.id,day);}}><svg viewBox="0 0 24 24" style={{width:11,height:11,stroke:"currentColor",strokeWidth:3,fill:"none",strokeLinecap:"round"}}><path d="M6 12h12"/></svg></button>}</div>;}
               return <div key={k} className={`cell ${he?"hourend":""} ${band?"band":""}`}/>;
             })}</div>
           </div>

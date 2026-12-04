@@ -127,6 +127,13 @@ body{font-family:'Hanken Grotesk',sans-serif;background:var(--canvas);color:var(
 .grow:hover .shiftdel{opacity:1}
 .shiftdel:hover{color:var(--bad)}
 @media(hover:none){.shiftdel{opacity:.35}}
+/* estadio: botón al INICIO del turno (espejo de .shiftdel); la etiqueta de hora se corre a la derecha para no solaparse */
+.shiftstad{position:absolute;top:50%;left:-9px;transform:translateY(-50%);width:18px;height:18px;border-radius:50%;border:none;background:var(--paper);box-shadow:0 1px 4px rgba(17,25,43,.22);color:var(--ink-3);display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0;z-index:6;opacity:0;transition:opacity .12s,color .12s}
+.grow:hover .shiftstad{opacity:1}
+.shiftstad:hover{color:var(--dc)}
+.shiftstad.on{opacity:1;color:var(--dc)}
+@media(hover:none){.shiftstad{opacity:.35}.shiftstad.on{opacity:1}}
+.cell.w.s:not(.vac) .entlabel{left:13px}
 /* añadir turno: botón "+" en la columna de entrada de un día libre */
 .shiftadd{width:20px;height:20px;border-radius:50%;border:1px solid var(--line);background:transparent;color:var(--ink-3);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;padding:0;transition:border-color .12s,color .12s,background .12s}
 .shiftadd:hover{border-color:var(--garnet);color:var(--garnet);background:rgba(165,0,68,.06)}
