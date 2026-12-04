@@ -93,6 +93,7 @@ export default function TeamView({
     return Object.keys(fields).length ? { fields: fields as WeekOverride, fromWeek: fiscalWeekNumber(from) } : null;
   }
   const [search, setSearch] = useState("");
+  const [hideInactive, setHideInactive] = useState(false);
   const [modal, setModal] = useState<ModalState>({
     open: false,
     employee: null,
@@ -100,14 +101,14 @@ export default function TeamView({
   });
 
   const filtered = useMemo(() => {
-    if (!search) return employees;
-    const q = search.toLowerCase();
-    return employees.filter(
-      (e) =>
-        e.name.toLowerCase().includes(q) ||
-        e.dni.toLowerCase().includes(q)
-    );
-  }, [employees, search]);
+    let list = employees;
+    if (hideInactive) list = list.filter((e) => effectiveOverrides[e.id]?.active !== false);
+    if (search) {
+      const q = search.toLowerCase();
+      list = list.filter((e) => e.name.toLowerCase().includes(q) || e.dni.toLowerCase().includes(q));
+    }
+    return list;
+  }, [employees, search, hideInactive, effectiveOverrides]);
 
   function openNew() {
     setModal({
@@ -187,6 +188,9 @@ export default function TeamView({
             onChange={(e) => setSearch(e.target.value)}
           />
         </div>
+        <button className={`btn btn-ghost ${hideInactive ? "active" : ""}`} onClick={() => setHideInactive(v => !v)} title="Mostrar solo las personas activas esta semana">
+          {hideInactive ? "Ver todos" : "Solo activos"}
+        </button>
         <div className="spacer" />
         <button className="btn btn-go" onClick={openNew}>
           <svg className="ico" viewBox="0 0 24 24">
