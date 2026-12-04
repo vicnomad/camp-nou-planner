@@ -6,7 +6,7 @@ import { doc, setDoc, getDoc, deleteDoc } from "firebase/firestore";
 import type { Department, Employee, SolveResult, ScheduleEntry, CoverageSlot, DayKey, StoreHours, EventCatalogItem } from "@/lib/types";
 import { DAYS_KEYS, DAY_LABELS, DAY_SHORT } from "@/lib/types";
 import { weekLabel, weekIsoId } from "@/lib/week";
-import { weekComplSplit } from "@/lib/weekCompl";
+import { weekComplSplit, restHours } from "@/lib/weekCompl";
 import { mergeSchedule, editedDays, editedDaysOf, hasEdits, applyAbsences, absenceDays, type ScheduleEdits } from "@/lib/schedule";
 import { printA3 } from "@/lib/printA3";
 import type { WeekOverride } from "@/app/page";
@@ -514,7 +514,8 @@ function DayGrid({day,params,storeHours,storeBilling,employees,allEmployees,inac
         const hpd = contractDist(emp.weekly_hours, params).hpd;
         // Weekly split: las horas editadas a mano se reparten al final → la parte normal disponible
         // al empezar ESTE día (rem) ya descuenta lo no editado; el exceso del día editado sale compl aquí.
-        const rem = weekComplSplit(schedule.schedule?.[emp.id], emp.weekly_hours, hpd, editedDaysOf(scheduleEdits, emp.id)).days[day].rem;
+        const dsplit = weekComplSplit(schedule.schedule?.[emp.id], emp.weekly_hours, hpd, editedDaysOf(scheduleEdits, emp.id)).days[day];
+        const rem = dsplit.rem;
         const normRemSlots = Math.round(rem*2);
 
         let ssSlot=-1, shSlots=0;
@@ -525,7 +526,9 @@ function DayGrid({day,params,storeHours,storeBilling,employees,allEmployees,inac
         // This day's complementary share of the WEEKLY excess (last hours of the week, in order)
         let dayHours = isWorking ? (entry?.hours ?? hpd) : 0;
         if(dp&&isWorking) dayHours = dp.slots/2;
-        const dayCompl = Math.max(0, dayHours - rem);
+        const dayRest = restHours(dayHours);
+        const restSlots = Math.round(dayRest*2);
+        const dayCompl = Math.max(0, dayHours - dayRest - rem);
 
         return (
           <div key={emp.id} className="grow" style={inactive?{opacity:.35}:{}}>
@@ -548,7 +551,7 @@ function DayGrid({day,params,storeHours,storeBilling,employees,allEmployees,inac
               const m=t0+k*30;const band=isBand(m);const he=(m+30)%60===0;
               if(isVac) return <div key={k} className={`cell w vac ${k===0?"s":""} ${k===slotCount-1?"e":""} ${he?"hourend":""}`} style={{"--dc":color} as React.CSSProperties}><div className="fill"/>{k===Math.floor(slotCount/2)&&<span className="entlabel dark">{(entry?.code??"AUS").toUpperCase().slice(0,3)}</span>}</div>;
               const inS=isWorking&&k>=dS&&k<dS+dSl;
-              if(inS){const iS=k===dS,iE=k===dS+dSl-1;const comp=(k-dS)>=normRemSlots;return <div key={k} className={`cell w ${iS?"s":""} ${iE?"e":""} ${he?"hourend":""} ${band?"band":""}`} style={{"--dc":comp?"#d4940a":color,cursor:"grab"} as React.CSSProperties} onPointerDown={e=>onPD(e,emp.id,dS,dSl,k)}><div className="fill"/>{iS&&<span className="entlabel">{hh(t0+dS*30)}</span>}{iE&&<button className="shiftdel" title="Poner Libre" onPointerDown={e=>e.stopPropagation()} onClick={e=>{e.stopPropagation();e.preventDefault();onSetOff(emp.id,day);}}><svg viewBox="0 0 24 24" style={{width:11,height:11,stroke:"currentColor",strokeWidth:3,fill:"none",strokeLinecap:"round"}}><path d="M6 12h12"/></svg></button>}</div>;}
+              if(inS){const iS=k===dS,iE=k===dS+dSl-1;const off=k-dS;const isRest=restSlots>0&&off>=dSl-restSlots;const isCompl=!isRest&&off>=normRemSlots;const dc=isRest?"#c9c9c9":isCompl?"#d4940a":color;return <div key={k} className={`cell w ${iS?"s":""} ${iE?"e":""} ${he?"hourend":""} ${band?"band":""}`} style={{"--dc":dc,cursor:"grab"} as React.CSSProperties} onPointerDown={e=>onPD(e,emp.id,dS,dSl,k)}><div className="fill"/>{iS&&<span className="entlabel">{hh(t0+dS*30)}</span>}{iE&&<button className="shiftdel" title="Poner Libre" onPointerDown={e=>e.stopPropagation()} onClick={e=>{e.stopPropagation();e.preventDefault();onSetOff(emp.id,day);}}><svg viewBox="0 0 24 24" style={{width:11,height:11,stroke:"currentColor",strokeWidth:3,fill:"none",strokeLinecap:"round"}}><path d="M6 12h12"/></svg></button>}</div>;}
               return <div key={k} className={`cell ${he?"hourend":""} ${band?"band":""}`}/>;
             })}</div>
           </div>
