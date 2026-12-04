@@ -27,13 +27,15 @@ interface Props {
   storeEvents: Record<string, string>;
   onSaveStoreEvents: (se: Record<string, string>) => void;
   eventCatalog: EventCatalogItem[];
+  storeClosed: Record<string, boolean>;
+  onSaveStoreClosed: (sc: Record<string, boolean>) => void;
 }
 
 function hh(m: number) { const x=((m%1440)+1440)%1440; return String(Math.floor(x/60)).padStart(2,"0")+":"+String(x%60).padStart(2,"0"); }
 function tm(t: string) { const [h,m]=t.split(":").map(Number); return h*60+m; }
 function initials(name: string) { return name.split(",")[0].slice(0,2).toUpperCase(); }
 
-export default function GridView({ department, employees, allEmployees, weekOverrides, schedule, onSchedule, scheduleEdits, onScheduleEditsChange, showToast, generateRef, weekMonday, storeBilling, storeEvents, onSaveStoreEvents, eventCatalog }: Props) {
+export default function GridView({ department, employees, allEmployees, weekOverrides, schedule, onSchedule, scheduleEdits, onScheduleEditsChange, showToast, generateRef, weekMonday, storeBilling, storeEvents, onSaveStoreEvents, eventCatalog, storeClosed, onSaveStoreClosed }: Props) {
   const [mode, setMode] = useState<"dia"|"semana">("dia");
   const [dayIdx, setDayIdx] = useState(0);
   const [loading, setLoading] = useState(false);
@@ -93,14 +95,18 @@ export default function GridView({ department, employees, allEmployees, weekOver
     if (hasEdits(scheduleEdits) && !confirm("Se descartarán los ajustes manuales. ¿Continuar?")) return;
     setLoading(true);
     try {
+      const closedDays = DAYS_KEYS.filter(d => storeClosed[d]);
       const solverEmps = employees.map(emp => {
-        const abs = (emp.absences??[]).filter(a=>Array.isArray(a.days)&&a.days.length>0);
+        const abs = [...(emp.absences??[]).filter(a=>Array.isArray(a.days)&&a.days.length>0)];
+        if (closedDays.length>0) abs.push({ type:"FES", days:[...closedDays] });
         return { id:emp.id, name:emp.name, weekly_hours:emp.weekly_hours, availability:emp.availability,
           ...(emp.fixed?{fixed:emp.fixed}:{}), ...(abs.length>0?{absences:abs}:{}) };
       });
       // Build solver params based on demand mode
       const mode2 = params.demand_mode ?? "billing";
-      const solverParams: Record<string, unknown> = { ...params, store_hours: mergedStoreHours };
+      const genStoreHours: Record<string, StoreHours> = { ...mergedStoreHours };
+      for (const d of closedDays) genStoreHours[d] = { open: "00:00", close: "00:00" };
+      const solverParams: Record<string, unknown> = { ...params, store_hours: genStoreHours };
 
       if (mode2 === "billing") {
         // Apply billing_pct to store billing → dept billing
@@ -154,7 +160,7 @@ export default function GridView({ department, employees, allEmployees, weekOver
       showToast(`<b>${result.status}</b> · Objetivo ${result.objective}${result.warnings.length>0?` · ${result.warnings.length} avisos`:""}`);
     } catch(e) { showToast(`Error: ${e instanceof Error?e.message:"desconocido"}`); }
     finally { setLoading(false); }
-  }, [department,employees,params,mergedStoreHours,weekDocId,weekMonday,onSchedule,showToast,scheduleEdits,onScheduleEditsChange,storeBilling]);
+  }, [department,employees,params,mergedStoreHours,weekDocId,weekMonday,onSchedule,showToast,scheduleEdits,onScheduleEditsChange,storeBilling,storeClosed]);
 
   useEffect(() => { generateRef.current=handleGenerate; return()=>{generateRef.current=null;}; }, [handleGenerate,generateRef]);
 
@@ -242,6 +248,7 @@ export default function GridView({ department, employees, allEmployees, weekOver
                 {events[d]?.type==="match"&&<span className="matchbadge">Partido</span>}
                 {storeEvents[d] && <span className="matchbadge">{eventCatalog.find((e) => e.id === storeEvents[d])?.code ?? "P"}</span>}
                 {events[d]?.type==="inventory"&&<span className="matchbadge" style={{background:"#e7e0fb",color:"#5b32b0"}}>Invent.</span>}
+                {storeClosed[d] && <span className="matchbadge" style={{background:"#ffe0e0",color:"#b00020"}}>Cerrado</span>}
                 <button onClick={e=>{e.stopPropagation();setEventModal({day:d,event:events[d]??{type:"inventory"}});}} style={{background:"none",border:"none",cursor:"pointer",fontSize:10,color:"var(--ink-3)",marginLeft:2,padding:0}}>⚙</button>
               </div>
             ))}
@@ -257,6 +264,14 @@ export default function GridView({ department, employees, allEmployees, weekOver
               {eventCatalog.map((ev) => <option key={ev.id} value={ev.id}>{ev.code} · {ev.label}</option>)}
             </select>
           </div>
+          <label style={{ display:"flex", alignItems:"center", gap:4, fontSize:12, color:"var(--ink-3)", cursor:"pointer" }}>
+            <input type="checkbox" checked={!!storeClosed[DAYS_KEYS[dayIdx]]} onChange={(e)=>{
+              const sc = { ...storeClosed };
+              if (e.target.checked) sc[DAYS_KEYS[dayIdx]] = true; else delete sc[DAYS_KEYS[dayIdx]];
+              onSaveStoreClosed(sc);
+            }} />
+            Tienda cerrada (festivo)
+          </label>
           <div style={{marginLeft:"auto",display:"flex",flexWrap:"wrap",gap:8,alignItems:"center",opacity:.7,fontSize:10}}>
             <span><span className="lgsw" style={{background:color,display:"inline-block",width:12,height:9,borderRadius:3,verticalAlign:"middle",marginRight:3}}/> Norm.</span>
             <span><span style={{background:"#d4940a",display:"inline-block",width:12,height:9,borderRadius:3,verticalAlign:"middle",marginRight:3}}/> Compl.</span>

@@ -20,7 +20,7 @@ import { DAYS_KEYS } from "./types";
 
 // Ausencias que restan días de contrato (mismo conjunto que el motor: solver.py ABSENCE_REDUCES).
 // El DLB (día libre) NO resta. Los códigos reales de la app: VCN/VAA/FRC/DEC/BJA (+ legacy "vacation").
-export const ABSENCE_REDUCES = new Set(["VCN", "VAA", "FRC", "DEC", "BJA", "vacation"]);
+export const ABSENCE_REDUCES = new Set(["VCN", "VAA", "FRC", "DEC", "BJA", "FES", "vacation"]);
 
 // Hora de descanso: una jornada de 9h o más incluye 1 hora de descanso que NO cuenta como
 // trabajada (ni normal ni complementaria). Ajustar aquí si cambia el umbral.

@@ -48,6 +48,7 @@ export default function Home() {
   const [storeBilling, setStoreBilling] = useState<Record<string, number>>({});
   const [eventCatalog, setEventCatalog] = useState<EventCatalogItem[]>([]);
   const [storeEvents, setStoreEvents] = useState<Record<string, string>>({});
+  const [storeClosed, setStoreClosed] = useState<Record<string, boolean>>({});
   const generateRef = useRef<(() => void) | null>(null);
   const wantedDeptRef = useRef<string | null>(null);
 
@@ -140,6 +141,7 @@ export default function Home() {
     });
     // Partido del día store-level POR SEMANA (colección storeEvents, id = weekIsoId).
     getDoc(doc(db, "storeEvents", weekIsoId(weekMonday))).then((s) => setStoreEvents(s.exists() ? (s.data().events ?? {}) : {}));
+    getDoc(doc(db, "storeClosed", weekIsoId(weekMonday))).then((s) => setStoreClosed(s.exists() ? (s.data().days ?? {}) : {}));
   }, [weekDocId, authUser]);
 
   // Overrides PERMANENTES (standing) por departamento.
@@ -218,6 +220,11 @@ export default function Home() {
   async function saveStoreEvents(se: Record<string, string>) {
     setStoreEvents(se);
     await setDoc(doc(db, "storeEvents", weekIsoId(weekMonday)), { events: se });
+  }
+
+  async function saveStoreClosed(sc: Record<string, boolean>) {
+    setStoreClosed(sc);
+    await setDoc(doc(db, "storeClosed", weekIsoId(weekMonday)), { days: sc });
   }
 
   const totalHours = activeEmployees.reduce((s, e) => s + e.weekly_hours, 0);
@@ -305,7 +312,7 @@ export default function Home() {
               scheduleEdits={scheduleEdits} onScheduleEditsChange={setScheduleEdits}
               showToast={showToast} generateRef={generateRef}
               weekMonday={weekMonday} storeBilling={storeBilling}
-              storeEvents={storeEvents} onSaveStoreEvents={saveStoreEvents} eventCatalog={eventCatalog}
+              storeEvents={storeEvents} onSaveStoreEvents={saveStoreEvents} eventCatalog={eventCatalog} storeClosed={storeClosed} onSaveStoreClosed={saveStoreClosed}
             />
           )}
           {view === "team" && currentDept && (
